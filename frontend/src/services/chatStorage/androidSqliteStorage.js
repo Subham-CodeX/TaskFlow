@@ -24,12 +24,13 @@ const DB_NAME =
 const DB_VERSION = 1;
 
 let db = null;
+let initialization = null;
 
 // ============================================
 // INITIALIZE DATABASE
 // ============================================
 
-const initializeDatabase =
+const openDatabase =
   async () => {
     if (
       Capacitor.getPlatform() !==
@@ -145,6 +146,17 @@ const initializeDatabase =
 
     return db;
   };
+
+const initializeDatabase = () => {
+  if (!initialization) {
+    initialization = openDatabase().catch(error => {
+      db = null;
+      initialization = null;
+      throw error;
+    });
+  }
+  return initialization;
+};
 
 // ============================================
 // CONVERSATION KEY
@@ -329,7 +341,7 @@ const saveMessage =
           ELSE excluded.status
         END,
 
-        created_at = messages.created_at,
+        created_at = CASE WHEN excluded.message_id IS NOT NULL THEN excluded.created_at ELSE messages.created_at END,
 
         delivered_at = COALESCE(
           excluded.delivered_at,
@@ -371,143 +383,13 @@ const saveMessage =
 // SAVE MANY
 // ============================================
 
-const saveMessages =
-  async (
-    ownerId,
-    messages
-  ) => {
-    if (
-      !Array.isArray(messages) ||
-      messages.length === 0
-    ) {
-      return [];
-    }
-
-    const database =
-      await initializeDatabase();
-
-    await database.beginTransaction();
-
-    try {
-      const results = [];
-
-      for (
-        const message of messages
-      ) {
-        const normalized =
-          normalizeMessage(
-            message,
-            ownerId
-          );
-
-        await database.run(
-          `
-          INSERT INTO messages (
-            local_key,
-            owner_id,
-            message_id,
-            client_message_id,
-            sender_id,
-            receiver_id,
-            text,
-            status,
-            created_at,
-            delivered_at,
-            read_at,
-            conversation_key
-          )
-          VALUES (
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?,
-            ?
-          )
-         
-          ON CONFLICT(local_key)
-          DO UPDATE SET
-            message_id = COALESCE(
-              excluded.message_id,
-              messages.message_id
-            ),
-
-            client_message_id = excluded.client_message_id,
-
-            text = excluded.text,
-
-            status = CASE
-              WHEN messages.status = 'read'
-                OR excluded.status = 'read'
-                THEN 'read'
-
-              WHEN messages.status = 'delivered'
-                OR excluded.status = 'delivered'
-                THEN 'delivered'
-
-              WHEN messages.status = 'sent'
-                OR excluded.status = 'sent'
-                THEN 'sent'
-
-              ELSE excluded.status
-            END,
-
-            created_at = messages.created_at,
-
-            delivered_at = COALESCE(
-              excluded.delivered_at,
-              messages.delivered_at
-            ),
-
-            read_at = COALESCE(
-              excluded.read_at,
-              messages.read_at
-            ),
-
-            conversation_key = excluded.conversation_key,
-
-            receiver_id = excluded.receiver_id,
-
-            sender_id = excluded.sender_id
-
-          `,
-          [
-            normalized.localKey,
-            normalized.ownerId,
-            normalized.messageId,
-            normalized.clientMessageId,
-            normalized.senderId,
-            normalized.receiverId,
-            normalized.text,
-            normalized.status,
-            normalized.createdAt,
-            normalized.deliveredAt,
-            normalized.readAt,
-            normalized.conversationKey,
-          ]
-        );
-
-        results.push(
-          normalized
-        );
-      }
-
-      await database.commitTransaction();
-
-      return results;
-
-    } catch (error) {
-      await database.rollbackTransaction();
-
-      throw error;
-    }
-  };
+const saveMessages = async (ownerId, messages) => {
+  const results = [];
+  for (const message of messages || []) {
+    results.push(await saveMessage(ownerId, message));
+  }
+  return results;
+};
 
 // ============================================
 // GET CONVERSATION

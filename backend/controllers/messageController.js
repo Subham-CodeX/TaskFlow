@@ -302,6 +302,12 @@ exports.createMessage = async (
         clientMessageId,
       });
 
+    const io = req.app.get("chatIo");
+    if (io) {
+      io.to(`user:${senderId}`).emit("message_sent", savedMessage);
+      io.to(`user:${receiverId}`).emit("receive_message", savedMessage);
+    }
+
     return res.status(201).json({
       success: true,
 

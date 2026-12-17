@@ -169,7 +169,7 @@ const mergeMessages = (current, incoming) => {
       status,
 
       createdAt:
-        existing.createdAt || message.createdAt,
+        (message.messageId ? message.createdAt : existing.createdAt) || message.createdAt,
 
       deliveredAt:
         message.deliveredAt || existing.deliveredAt,
@@ -182,7 +182,7 @@ const mergeMessages = (current, incoming) => {
   return Array.from(map.values()).sort(
     (a, b) =>
       new Date(a.createdAt).getTime() -
-      new Date(b.createdAt).getTime()
+      new Date(b.createdAt).getTime() || String(a.messageId || a.clientMessageId).localeCompare(String(b.messageId || b.clientMessageId))
   );
 };
 
@@ -504,10 +504,19 @@ useEffect(() => {
     }
   };
 
+  const onVisible = () => {
+    if (document.visibilityState === "visible") synchronize();
+  };
   synchronize();
-
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", onVisible);
+  // Also recover missed socket events while the conversation is visible.
+  const timer = window.setInterval(onVisible, 30000);
   return () => {
     cancelled = true;
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("focus", onVisible);
+    window.clearInterval(timer);
   };
 }, [
   currentUserIdString,

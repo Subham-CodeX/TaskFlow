@@ -155,6 +155,7 @@ const io =
     }
   );
 
+app.set("chatIo", io);
 initializeSocket(
   io
 );

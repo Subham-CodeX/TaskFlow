@@ -89,154 +89,35 @@ const SYNC_BATCH_SIZE = 200;
 // PARSE STORED CURSOR
 // ============================================
 
-const parseSyncCursor = (value) => {
-  if (!value) return null;
-
-  try {
-    const cursor = JSON.parse(value);
-
-    if (
-      cursor?.createdAt &&
-      cursor?.id
-    ) {
-      return cursor;
-    }
-  } catch {
-    // Legacy timestamp-only cursor.
-  }
-
-  // Reset legacy cursor safely.
-  // A first sync fetches the latest 100 messages.
-  return null;
-};
-
-// ============================================
-// SYNC ONE CONVERSATION
-// ============================================
-
-export const syncConversation = async ({
-  ownerId,
-  otherUserId,
-}) => {
-  try {
-    let storedCursor = await ChatStorage.getLastSync(
-      ownerId,
-      otherUserId
-    );
-
-    let cursor = parseSyncCursor(storedCursor);
-
-    let allMessages = [];
-
-    // First synchronization.
-    if (!cursor) {
-      const messages = await getChatMessages(
-        otherUserId,
-        {
-          limit: 100,
-        }
-      );
-
-      if (messages.length > 0) {
-        await ChatStorage.saveMessages(
-          ownerId,
-          messages
-        );
-
-        const latest = messages[messages.length - 1];
-
-        const createdAt =
-          latest.createdAt ??
-          latest.created_at;
-
-        const id = latest.id;
-
-        if (createdAt && id) {
-          cursor = {
-            createdAt,
-            id,
-          };
-
-          await ChatStorage.setLastSync(
-            ownerId,
-            otherUserId,
-            JSON.stringify(cursor)
-          );
-        }
-
-        allMessages.push(...messages);
-      }
-
-      return allMessages;
-    }
-
-    // Incremental synchronization.
+// Replay authoritative history in bounded pages. Never trust an old cache
+// cursor to prove that every earlier message exists on this device.
+const activeSyncs = new Map();
+export const syncConversation = ({ ownerId, otherUserId }) => {
+  const key = JSON.stringify([String(ownerId), String(otherUserId)]);
+  if (activeSyncs.has(key)) return activeSyncs.get(key);
+  const run = (async () => {
+    let cursor = { createdAt: new Date(0).toISOString(), id: "000000000000000000000000" };
+    const allMessages = [];
     while (true) {
-      const messages = await getChatMessages(
-        otherUserId,
-        {
-          limit: SYNC_BATCH_SIZE,
-          afterCreatedAt: cursor.createdAt,
-          afterId: cursor.id,
-        }
-      );
-
-      if (!messages.length) {
-        break;
-      }
-
-      await ChatStorage.saveMessages(
-        ownerId,
-        messages
-      );
-
-      allMessages.push(...messages);
-
+      const messages = await getChatMessages(otherUserId, {
+        limit: SYNC_BATCH_SIZE, afterCreatedAt: cursor.createdAt, afterId: cursor.id,
+      });
+      if (!messages.length) break;
       const latest = messages[messages.length - 1];
-
-      const createdAt =
-        latest.createdAt ??
-        latest.created_at;
-
-      const id = latest.id;
-
-      if (!createdAt || !id) {
-        throw new Error(
-          "Server message is missing synchronization cursor fields"
-        );
+      const next = { createdAt: latest.createdAt ?? latest.created_at, id: latest.id };
+      if (!next.createdAt || !next.id || JSON.stringify(next) === JSON.stringify(cursor)) {
+        throw new Error("History pagination did not advance");
       }
-
-      const nextCursor = {
-        createdAt,
-        id,
-      };
-
-      // Move cursor forward only after persistence succeeds.
-      cursor = nextCursor;
-
-      await ChatStorage.setLastSync(
-        ownerId,
-        otherUserId,
-        JSON.stringify(cursor)
-      );
-
-      if (messages.length < SYNC_BATCH_SIZE) {
-        break;
-      }
+      await ChatStorage.saveMessages(ownerId, messages);
+      allMessages.push(...messages);
+      cursor = next;
+      if (messages.length < SYNC_BATCH_SIZE) break;
     }
-
     return allMessages;
-
-  } catch (error) {
-    console.error(
-      "Conversation synchronization failed:",
-      error
-    );
-
-    throw error;
-  }
+  })().finally(() => activeSyncs.delete(key));
+  activeSyncs.set(key, run);
+  return run;
 };
-
 
 // ============================================
 // SEND ONE PENDING MESSAGE

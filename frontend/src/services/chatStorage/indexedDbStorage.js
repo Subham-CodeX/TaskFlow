@@ -84,7 +84,7 @@ const mergeStoredMessage = (
 
     // Preserve original creation time.
     createdAt:
-      existing.createdAt ||
+      (incoming.messageId ? incoming.createdAt : existing.createdAt) ||
       incoming.createdAt,
 
     // Preserve delivery timestamp.

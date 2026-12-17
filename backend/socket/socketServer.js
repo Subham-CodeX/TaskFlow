@@ -583,7 +583,7 @@ module.exports = (io) => {
           // NOTIFY SENDER
           // =================================
 
-          socket.emit(
+          io.to(`user:${userId}`).emit(
             "message_sent",
             savedMessage
           );
