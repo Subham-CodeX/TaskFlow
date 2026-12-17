@@ -463,9 +463,7 @@ module.exports = (io) => {
             // Keep initial status as SENT.
             // Do not mark delivered before ACK.
 
-            savedMessage.status = "sent";
-
-            savedMessage.deliveredAt = null;
+            // Preserve authoritative status on idempotent retries.
 
 
             // --------------------------------------
@@ -491,7 +489,6 @@ module.exports = (io) => {
                         `⏳ Receiver acknowledgement timeout: ${receiverId}`
                       );
 
-                      return;
                     }
 
                     const responses = Array.isArray(
@@ -506,7 +503,7 @@ module.exports = (io) => {
                     // --------------------------------
 
                     const confirmed = responses.some(
-                      (ack) => ack?.success === true
+                      (ack) => ack?.success === true && ack.messageId === savedMessageId
                     );
 
                     if (!confirmed) {
@@ -524,7 +521,7 @@ module.exports = (io) => {
                     // --------------------------------
 
                     const deliveredMessage =
-                      await markDelivered(savedMessageId);
+                      await markDelivered(savedMessageId, receiverId);
 
                     if (!deliveredMessage) {
 

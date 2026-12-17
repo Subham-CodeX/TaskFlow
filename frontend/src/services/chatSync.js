@@ -249,23 +249,16 @@ export const syncChat =
     ownerId,
     otherUserId,
   }) => {
-    if (
-      !navigator.onLine
-    ) {
-      return {
-        online: false,
 
-        messages: [],
-      };
-    }
 
     // ========================================
     // PENDING FIRST
     // ========================================
 
-    await syncPendingMessages(
-      ownerId
-    );
+    // A failed outbox must not prevent incoming history recovery.
+    try { await syncPendingMessages(ownerId); } catch (error) {
+      console.warn("Outbox sync failed; continuing history recovery", error);
+    }
 
     // ========================================
     // SERVER → LOCAL

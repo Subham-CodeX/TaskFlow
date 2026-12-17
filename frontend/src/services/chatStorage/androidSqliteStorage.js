@@ -240,7 +240,7 @@ const normalizeMessage = (message, ownerId) => {
 
     messageId,
 
-    clientMessageId: clientMessageId || null,
+    clientMessageId: clientMessageId || messageId,
 
     senderId,
     receiverId,
@@ -269,6 +269,13 @@ const normalizeMessage = (message, ownerId) => {
 // SAVE MESSAGE
 // ============================================
 
+let writeTail = Promise.resolve();
+const runWrite = (database, ...args) => {
+  const result = writeTail.then(() => database.run(...args));
+  writeTail = result.catch(() => {});
+  return result;
+};
+
 const saveMessage =
   async (
     ownerId,
@@ -283,7 +290,7 @@ const saveMessage =
         ownerId
       );
 
-    await database.run(
+    await runWrite(database,
       `
       INSERT INTO messages (
         local_key,
@@ -639,7 +646,7 @@ const setLastSync =
     const syncKey =
       `sync:${ownerId}:${otherUserId}`;
 
-    await database.run(
+    await runWrite(database,
       `
       INSERT INTO sync_metadata (
         sync_key,
@@ -668,7 +675,7 @@ const clearUser =
     const database =
       await initializeDatabase();
 
-    await database.run(
+    await runWrite(database,
       `
       DELETE FROM messages
       WHERE owner_id = ?
@@ -678,7 +685,7 @@ const clearUser =
       ]
     );
 
-    await database.run(
+    await runWrite(database,
       `
       DELETE FROM sync_metadata
       WHERE sync_key LIKE ?

@@ -441,16 +441,15 @@ useEffect(() => {
 
 useEffect(() => {
   let cancelled = false;
+  let running = false;
 
   const synchronize = async () => {
     if (!currentUserIdString || !selectedUserIdString) {
       return;
     }
 
-    if (!navigator.onLine) {
-      return;
-    }
-
+    if (cancelled || running) return;
+    running = true;
     setSyncing(true);
 
     try {
@@ -486,7 +485,7 @@ useEffect(() => {
       // Merge rather than replace, preserving any live messages
       // received while synchronization was running.
       setMessages((previous) =>
-        mergeMessages(previous, localMessages)
+        mergeMessages(previous, [...localMessages, ...result.messages])
       );
 
       console.log(
@@ -498,6 +497,7 @@ useEffect(() => {
         error
       );
     } finally {
+      running = false;
       if (!cancelled) {
         setSyncing(false);
       }
@@ -510,13 +510,19 @@ useEffect(() => {
   synchronize();
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onVisible);
+  window.addEventListener("online", synchronize);
+  const unsubscribe = subscribeSocket(event => {
+    if (event.type === "connect" || event.type === "reconnect") synchronize();
+  });
   // Also recover missed socket events while the conversation is visible.
-  const timer = window.setInterval(onVisible, 30000);
+  const timer = window.setInterval(onVisible, 10000);
   return () => {
     cancelled = true;
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onVisible);
     window.clearInterval(timer);
+    window.removeEventListener("online", synchronize);
+    unsubscribe();
   };
 }, [
   currentUserIdString,
@@ -837,11 +843,11 @@ useEffect(() => {
       // Record before emitting so rapid renders cannot send duplicates.
       readRequestedRef.current.add(messageId);
 
-      socket.emit(
+      socket.timeout(10000).emit(
         "mark_message_read",
         { messageId },
-        async (response) => {
-          if (!response?.success || !response.message) {
+        async (error, response) => {
+          if (error || !response?.success || !response.message) {
             readRequestedRef.current.delete(messageId);
             return;
           }
