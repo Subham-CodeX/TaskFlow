@@ -2,6 +2,7 @@ import ChatStorage from "./chatStorage/chatStorage";
 
 import {
   getChatMessages,
+  getSequenceChanges,
   sendMessageApi,
 } from "./messageApi";
 
@@ -100,35 +101,40 @@ export const syncConversation = ({ ownerId, otherUserId }) => {
     const epoch = { createdAt: new Date(0).toISOString(), id: zero };
     let saved;
     try { saved = JSON.parse(await ChatStorage.getLastSync(ownerId, otherUserId)); } catch { saved = null; }
-    // Versioned cursor: replay legacy history once after correcting change-query mode, never trust a V2 cursor.
-    let cursor = saved?.version === 4 ? saved.cursor : epoch;
-    // Small overlap protects ordinary timestamp races; upserts are idempotent.
-    if (saved?.version === 4 && saved.complete) {
-      cursor = { createdAt: new Date(Math.max(0, Date.parse(cursor.createdAt) - 30000)).toISOString(), id: zero };
-    }
-    let latest = cursor;
     const recent = [];
-    while (true) {
-      const messages = await getChatMessages(otherUserId, {
-        limit: SYNC_BATCH_SIZE, afterCreatedAt: cursor.createdAt, afterId: cursor.id, changes: true,
-      });
-      if (!messages.length) break;
-      const last = messages.at(-1);
-      const next = { createdAt: last.updatedAt, id: last.id };
-      if (!next.createdAt || !next.id || JSON.stringify(next) === JSON.stringify(cursor)) {
-        throw new Error("Change pagination did not advance; deploy V3 backend first");
-      }
-      await ChatStorage.saveMessages(ownerId, messages);
-      // Commit cursor only after durable writes. A crash before this point replays safely.
-      await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 4, cursor: next, complete: false }));
+    const remember = messages => {
       recent.push(...messages);
-      if (recent.length > SYNC_BATCH_SIZE) recent.splice(0, recent.length - SYNC_BATCH_SIZE);
-      cursor = latest = next;
-      if (messages.length < SYNC_BATCH_SIZE) break;
+      if (recent.length > SYNC_BATCH_SIZE) recent.splice(0,recent.length-SYNC_BATCH_SIZE);
+    };
+    // One-time legacy reconciliation, resumable after each persisted page.
+    let state = saved?.version === 5 ? saved : {version:5,legacyCursor:epoch,legacyComplete:false,sequence:0};
+    const persist = () => ChatStorage.setLastSync(ownerId,otherUserId,JSON.stringify(state));
+    while (!state.legacyComplete) {
+      const cursor = state.legacyCursor;
+      const messages = await getChatMessages(otherUserId,{limit:SYNC_BATCH_SIZE,afterCreatedAt:cursor.createdAt,afterId:cursor.id,changes:false});
+      if (messages.length) {
+        const last = messages.at(-1);
+        const next = {createdAt:last.createdAt,id:last.id};
+        if (!next.createdAt || !next.id || JSON.stringify(next)===JSON.stringify(cursor)) throw new Error("Legacy cursor did not advance");
+        await ChatStorage.saveMessages(ownerId,messages);
+        remember(messages);
+        state.legacyCursor = next;
+      }
+      state.legacyComplete = messages.length < SYNC_BATCH_SIZE;
+      await persist();
     }
-    // Never move a completed cursor backwards on an empty overlap scan.
-    if (saved?.version === 4 && (saved.cursor.createdAt > latest.createdAt || (saved.cursor.createdAt === latest.createdAt && saved.cursor.id > latest.id))) latest = saved.cursor;
-    await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 4, cursor: latest, complete: true }));
+    // Never advance on socket events: only ordered server pages can advance the cursor.
+    while (true) {
+      const page = await getSequenceChanges(otherUserId,state.sequence,SYNC_BATCH_SIZE);
+      if (page.messages.length) {
+        if (page.nextCursor <= state.sequence) throw new Error("Sequence cursor did not advance");
+        await ChatStorage.saveMessages(ownerId,page.messages);
+        remember(page.messages);
+        state.sequence = page.nextCursor;
+        await persist();
+      } else if (page.hasMore) throw new Error("Empty sequence page");
+      if (!page.hasMore) break;
+    }
     return recent;
   })().finally(() => activeSyncs.delete(key));
   activeSyncs.set(key, run);

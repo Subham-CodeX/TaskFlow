@@ -85,3 +85,9 @@ export const sendMessageApi = async (
 
   return message;
 };
+
+export const getSequenceChanges = async (userId, afterSequence, limit = 200) => {
+  const {data} = await api.get(`/messages/${userId}`, {params:{afterSequence,limit}});
+  if (data?.sequenceSync !== true || !Array.isArray(data.messages) || !Number.isSafeInteger(data.nextCursor) || data.nextCursor < afterSequence) throw new Error("Invalid sequence response; deploy Stage 4 backend first");
+  return data;
+};

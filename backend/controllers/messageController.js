@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const {
   getChatHistory,
   getMessagesAfter,
+  getSequenceChanges,
   saveMessage,
   // markConversationRead,
 } = require("../services/messageService");
@@ -124,6 +125,10 @@ exports.getMessages = async (
     // ========================================
 
     
+  if (req.query.afterSequence !== undefined) {
+    const result = await getSequenceChanges({userId,otherUserId,after:Number(req.query.afterSequence),limit:req.query.limit || 200});
+    return res.json({success:true,sequenceSync:true,...result});
+  }
   const hasCompoundCursor =
     req.query.afterCreatedAt ||
     req.query.afterId;

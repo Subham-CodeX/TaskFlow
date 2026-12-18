@@ -2,6 +2,17 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 
 const Message = require("../models/Message");
+const Counter = require("../models/ChatSyncCounter");
+const conversationKey = (a,b) => [String(a),String(b)].sort().join(":");
+const transaction = async (work) => {
+  const session = await mongoose.startSession();
+  try { return await session.withTransaction(() => work(session)); }
+  finally { await session.endSession(); }
+};
+const nextSequence = async (a,b,session) => {
+  const counter = await Counter.findOneAndUpdate({ _id: conversationKey(a,b) }, { $inc: { value: 1 } }, { upsert: true, new: true, session, setDefaultsOnInsert: false });
+  return counter.value;
+};
 const User = require("../models/User");
 
 // ============================================
@@ -27,6 +38,7 @@ const formatMessage = (message) => {
 
   return {
     id: message._id?.toString(),
+    syncSequence: message.syncSequence || null,
     updatedAt: message.updatedAt || message.createdAt,
 
     messageId: message.messageId,
@@ -216,7 +228,11 @@ const saveMessage = async ({
     });
 
   try {
-    await messageDocument.save();
+    await transaction(async session => {
+      messageDocument.syncSequence = await nextSequence(senderId, receiverId, session);
+      // Construct a fresh document on each transaction retry.
+      await new Message(messageDocument.toObject()).save({ session });
+    });
   } catch (error) {
       if (error?.code === 11000) {
         const duplicate = await Message.findOne({
@@ -464,186 +480,52 @@ const getOfflineMessages =
 // MARK DELIVERED
 // ============================================
 
-const markDelivered = async (
-  messageId,
-  receiverId
-) => {
-  if (
-    !messageId ||
-    !isValidObjectId(receiverId)
-  ) {
-    return null;
-  }
-
-  const message = await Message.findOneAndUpdate(
-    {
-      messageId: String(messageId),
-      receiverId,
-      status: {
-        $in: ["sent", "pending"],
-      },
-    },
-    {
-      $set: {
-        status: "delivered",
-        deliveredAt: new Date(),
-      },
-    },
-    {
-      new: true,
-    }
-  ).lean();
-
-  return formatMessage(message);
-};
-
-// ============================================
-// MARK MULTIPLE DELIVERED
-// ============================================
-
-
-const markMessagesDelivered = async (
-  messageIds,
-  receiverId
-) => {
-  if (
-    !Array.isArray(messageIds) ||
-    !messageIds.length ||
-    !isValidObjectId(receiverId)
-  ) {
-    return [];
-  }
-
-  const validIds = messageIds.filter(
-    (id) =>
-      typeof id === "string" &&
-      id.trim().length > 0
-  );
-
-  if (!validIds.length) return [];
-
-  await Message.updateMany(
-    {
-      messageId: { $in: validIds },
-      receiverId,
-      status: { $in: ["sent", "pending"] },
-    },
-    {
-      $set: {
-        status: "delivered",
-        deliveredAt: new Date(),
-      },
-    }
-  );
-
-  const messages = await Message.find({
-    messageId: { $in: validIds },
-    receiverId,
-    status: "delivered",
-  }).lean();
-
-  return messages.map(formatMessage);
-};
-
-
-// ============================================
-// MARK READ
-// ============================================
-
-
-const markMessageRead = async ({
-  messageId,
-  userId,
-}) => {
-  if (!messageId) {
-    return null;
-  }
-
-  if (!isValidObjectId(userId)) {
-    throw new Error("Invalid user ID");
-  }
-
-  // Only the actual recipient may mark this message as read.
-  const existingMessage = await Message.findOne({
-    messageId: String(messageId),
-    receiverId: userId,
+// All receipt mutations allocate a sequence in the same transaction as the write.
+const updateReceipt = async (messageId, receiverId, status) => {
+  if (!messageId || !isValidObjectId(receiverId)) return null;
+  return transaction(async session => {
+    const doc = await Message.findOne({ messageId: String(messageId), receiverId }).session(session);
+    if (!doc) return null;
+    if (doc.status === "read" || (status === "delivered" && doc.status === "delivered")) return formatMessage(doc);
+    const now = new Date();
+    doc.status = status;
+    if (!doc.deliveredAt) doc.deliveredAt = now;
+    if (status === "read") doc.readAt = now;
+    doc.syncSequence = await nextSequence(doc.senderId, doc.receiverId, session);
+    await doc.save({ session });
+    return formatMessage(doc);
   });
-
-  if (!existingMessage) {
-    return null;
-  }
-
-  // Make repeated read events idempotent.
-  if (existingMessage.status !== "read") {
-    existingMessage.status = "read";
-    existingMessage.readAt = new Date();
-
-    await existingMessage.save();
-  }
-
-  return formatMessage(existingMessage);
 };
-
-
-// ============================================
-// MARK CONVERSATION READ
-// ============================================
-
-const markConversationRead =
-  async ({
-    userId,
-    otherUserId,
-  }) => {
-    if (!isValidObjectId(userId)) {
-      throw new Error(
-        "Invalid user ID"
-      );
-    }
-
-    if (
-      !isValidObjectId(
-        otherUserId
-      )
-    ) {
-      throw new Error(
-        "Invalid other user ID"
-      );
-    }
-
-    const now =
-      new Date();
-
-    await Message.updateMany(
-      {
-        senderId:
-          otherUserId,
-
-        receiverId:
-          userId,
-
-        status: {
-          $in: [
-            "sent",
-            "delivered",
-          ],
-        },
-      },
-      {
-        $set: {
-          status: "read",
-
-          readAt: now,
-        },
-      }
-    );
-
-    return true;
-  };
+const markDelivered = (messageId, receiverId) => updateReceipt(messageId, receiverId, "delivered");
+const markMessageRead = ({messageId,userId}) => updateReceipt(messageId,userId,"read");
+const markMessagesDelivered = async (ids, receiverId) => {
+  if (!Array.isArray(ids) || !isValidObjectId(receiverId)) return [];
+  const results = [];
+  for (const id of new Set(ids)) {
+    if (typeof id !== "string" || !id.trim()) continue;
+    const result = await markDelivered(id,receiverId);
+    if (result) results.push(result);
+  }
+  return results;
+};
+const markConversationRead = async ({userId,otherUserId}) => {
+  if (!isValidObjectId(userId) || !isValidObjectId(otherUserId)) throw new Error("Invalid user ID");
+  const cursor = Message.find({senderId:otherUserId,receiverId:userId,status:{$in:["sent","delivered"]}}).select("messageId").lean().cursor();
+  for await (const doc of cursor) await markMessageRead({messageId:doc.messageId,userId});
+  return true;
+};
+const getSequenceChanges = async ({userId,otherUserId,after,limit}) => {
+  if (!isValidObjectId(userId) || !isValidObjectId(otherUserId) || !Number.isSafeInteger(after) || after < 0) throw new Error("Invalid sequence cursor");
+  const size = Math.min(500,Math.max(1,Number.isSafeInteger(Number(limit)) ? Number(limit) : 200));
+  const docs = await Message.find({$or:[{senderId:userId,receiverId:otherUserId},{senderId:otherUserId,receiverId:userId}],syncSequence:{$gt:after}}).sort({syncSequence:1}).limit(size).read("primary").lean();
+  return {messages:docs.map(formatMessage),nextCursor:docs.at(-1)?.syncSequence ?? after,hasMore:docs.length===size};
+};
 
 module.exports = {
   saveMessage,
   getChatHistory,
   getMessagesAfter,
+  getSequenceChanges,
   getOfflineMessages,
   markDelivered,
   markMessagesDelivered,

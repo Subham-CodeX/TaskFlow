@@ -571,7 +571,7 @@ module.exports = (io) => {
             // Message is already stored in MongoDB.
             // It will be delivered after reconnection.
 
-            savedMessage.status = "sent";
+            // Preserve the authoritative status on idempotent retries.
 
           }
 
