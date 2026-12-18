@@ -59,6 +59,8 @@ const ChatStorage = {
         messages
       ),
 
+  getMessagePage: (ownerId, otherUserId, options) => storage.getMessagePage(ownerId, otherUserId, options),
+
   getMessages:
     (
       ownerId,

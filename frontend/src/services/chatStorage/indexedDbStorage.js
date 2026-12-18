@@ -1,6 +1,6 @@
 
 const DB_NAME = "taskflow-chat";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const MESSAGE_STORE = "messages";
 const META_STORE = "metadata";
@@ -195,6 +195,11 @@ const openDatabase = () => {
           }
         );
 
+      }
+
+      const pageStore = request.transaction.objectStore(MESSAGE_STORE);
+      if (!pageStore.indexNames.contains("conversationPage")) {
+        pageStore.createIndex("conversationPage", ["ownerId", "conversationKey", "createdAt", "localKey"]);
       }
 
       // ======================================
@@ -885,6 +890,28 @@ const saveMessages = async (
 // GET CONVERSATION MESSAGES
 // ============================================
 
+const getMessagePage = async (ownerId, otherUserId, { before = null, limit = 50 } = {}) => {
+  const db = await openDatabase();
+  const prefix = [String(ownerId), createConversationKey(ownerId, otherUserId)];
+  const size = Math.max(1, Math.min(200, Number(limit) || 50));
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(MESSAGE_STORE, "readonly");
+    const range = IDBKeyRange.bound(prefix, before ? [...prefix, before.createdAt, before.localKey] : [...prefix, []], false, !!before);
+    const request = tx.objectStore(MESSAGE_STORE).index("conversationPage").openCursor(range, "prev");
+    const rows = [];
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor && rows.length <= size) { rows.push(cursor.value); if (rows.length <= size) cursor.continue(); }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      const messages = rows.slice(0, size).reverse();
+      resolve({ messages, hasMore: rows.length > size, before: messages[0] ? { createdAt: messages[0].createdAt, localKey: messages[0].localKey } : before });
+    };
+    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+};
+
 const getMessages = async (
   ownerId,
   otherUserId
@@ -1249,6 +1276,7 @@ export {
   saveMessages,
 
   getMessages,
+  getMessagePage,
   getPendingMessages,
 
   updateMessage,

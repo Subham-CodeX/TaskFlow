@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -19,7 +20,6 @@ import {
 import {
   createLocalMessage,
   syncChat,
-  syncAllPending,
 } from "../../services/chatSync";
 
 import {
@@ -245,6 +245,14 @@ export default function ChatWindow({
   // REFS
   // ==========================================
 
+  const visibleMessagesRef = useRef([]);
+  const historyRef = useRef(null);
+  const pageRef = useRef(null);
+  const pagingRef = useRef(false);
+  const generationRef = useRef(0);
+  const anchorRef = useRef(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const messagesEndRef =
     useRef(null);
 
@@ -393,19 +401,29 @@ useEffect(() => {
     }
 
     // Clear the previous conversation immediately.
+    generationRef.current++;
+    visibleMessagesRef.current = [];
+    pageRef.current = null;
+    pagingRef.current = false;
+    anchorRef.current = null;
+    setHasOlder(false);
+    setLoadingOlder(false);
     setMessages([]);
     setLoading(true);
 
     try {
       await ChatStorage.initialize();
 
-      const localMessages = await ChatStorage.getMessages(
+      const page = await ChatStorage.getMessagePage(
         currentUserIdString,
         selectedUserIdString
       );
 
       if (cancelled) return;
 
+      pageRef.current = page.before;
+      setHasOlder(page.hasMore);
+      const localMessages = page.messages;
       // Merge instead of replacing messages.
       setMessages((previous) =>
         mergeMessages(previous, localMessages)
@@ -474,19 +492,31 @@ useEffect(() => {
         result
       );
 
-      // Reload the complete local conversation after syncing.
-      const localMessages = await ChatStorage.getMessages(
+      // Read only the newest local page after syncing.
+      const page = await ChatStorage.getMessagePage(
         currentUserIdString,
         selectedUserIdString
       );
 
       if (cancelled) return;
 
-      // Merge rather than replace, preserving any live messages
-      // received while synchronization was running.
-      setMessages((previous) =>
-        mergeMessages(previous, [...localMessages, ...result.messages])
-      );
+      const localMessages = page.messages;
+      const visible = visibleMessagesRef.current;
+      const keys = new Set(visible.map(getMessageKey));
+      const overlap = localMessages.some(message => keys.has(getMessageKey(message)));
+      // A large offline burst may exceed one page. Reset to the newest page
+      // rather than displaying two disjoint ranges as a continuous history.
+      if (!pageRef.current || (!overlap && localMessages.length)) {
+        pageRef.current = page.before;
+        setHasOlder(page.hasMore);
+        setMessages(previous => mergeMessages(localMessages, previous.filter(message => !message.messageId)));
+      } else {
+        if (page.hasMore) setHasOlder(true);
+        setMessages(previous => {
+          const existing = new Set(previous.map(getMessageKey));
+          return mergeMessages(previous, [...localMessages, ...result.messages.filter(message => existing.has(getMessageKey(message)))]);
+        });
+      }
 
       console.log(
         `✅ Loaded ${localMessages.length} local conversation messages`
@@ -567,7 +597,7 @@ useEffect(() => {
           mergeMessages(previous, [normalized])
         );
 
-        scrollToBottom();
+        if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
       }
     } catch (error) {
       console.error("❌ Failed to persist received message:", error);
@@ -681,7 +711,7 @@ useEffect(() => {
 
           setSending(false);
 
-          scrollToBottom();
+          if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
 
         };
 
@@ -935,7 +965,7 @@ useEffect(() => {
           mergeMessages(previous, relevantMessages)
         );
 
-        scrollToBottom();
+        if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
       }
 
       console.log(
@@ -992,230 +1022,36 @@ useEffect(() => {
 
 
   // ==========================================
-  // INTERNET RESTORED
-  // ==========================================
-
-  useEffect(
-    () => {
-
-      if (
-        !currentUserId
-      ) {
-
-        return;
-
-      }
-
-
-      const handleOnline =
-        async () => {
-
-          console.log(
-            "🟢 Internet restored — syncing chat"
-          );
-
-
-          try {
-
-            await syncAllPending(
-              currentUserId
-            );
-
-
-            if (
-              selectedUserId
-            ) {
-
-              const result = await syncChat({
-                ownerId: currentUserIdString,
-                otherUserId: selectedUserIdString,
-              });
-
-              const localMessages = await ChatStorage.getMessages(
-                currentUserIdString,
-                selectedUserIdString
-              );
-
-              setMessages((previous) =>
-                mergeMessages(previous, localMessages)
-              );
-
-              if (
-                result?.messages?.length
-              ) {
-
-                setMessages(
-                  (
-                    previous
-                  ) =>
-                    mergeMessages(
-                      previous,
-                      result.messages
-                    )
-                );
-
-              }
-
-            }
-
-          } catch (
-            error
-          ) {
-
-            console.error(
-              "❌ Reconnect sync failed:",
-              error
-            );
-
-          }
-
-        };
-
-
-      window.addEventListener(
-        "online",
-        handleOnline
-      );
-
-
-      return () => {
-
-        window.removeEventListener(
-          "online",
-          handleOnline
-        );
-
-      };
-
-    },
-    [
-      currentUserId,
-      selectedUserId,
-    ]
-  );
-
-
-  // ==========================================
-  // SOCKET RECONNECT
-  // ==========================================
-
-  useEffect(
-    () => {
-
-      if (
-        !currentUserId
-      ) {
-
-        return;
-
-      }
-
-
-      const unsubscribe =
-        subscribeSocket(
-          async (
-            event
-          ) => {
-
-            if (
-              event.type !==
-                "connect" &&
-              event.type !==
-                "reconnect"
-            ) {
-
-              return;
-
-            }
-
-
-            try {
-
-              console.log(
-                "🔄 Socket connected — syncing pending messages"
-              );
-
-
-              await syncAllPending(
-                currentUserId
-              );
-
-
-              if (
-                selectedUserId
-              ) {
-
-                const result =
-                  await syncChat({
-                    ownerId:
-                      currentUserId,
-
-                    otherUserId:
-                      selectedUserId,
-                  });
-
-
-                if (
-                  result?.messages?.length
-                ) {
-
-                  setMessages(
-                    (
-                      previous
-                    ) =>
-                      mergeMessages(
-                        previous,
-                        result.messages
-                      )
-                  );
-
-                }
-
-              }
-
-            } catch (
-              error
-            ) {
-
-              console.error(
-                "❌ Socket reconnect sync failed:",
-                error
-              );
-
-            }
-
-          }
-        );
-
-
-      return unsubscribe;
-
-    },
-    [
-      currentUserId,
-      selectedUserId,
-    ]
-  );
-
-
-  // ==========================================
   // AUTO SCROLL
   // ==========================================
 
-  useEffect(
-    () => {
+  const loadOlder = async () => {
+    if (pagingRef.current || !pageRef.current || !hasOlder) return;
+    const generation = generationRef.current;
+    pagingRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const page = await ChatStorage.getMessagePage(currentUserIdString, selectedUserIdString, { before: pageRef.current });
+      if (generation !== generationRef.current) return;
+      const el = historyRef.current;
+      if (el) anchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
+      pageRef.current = page.before;
+      setHasOlder(page.hasMore);
+      setMessages(previous => mergeMessages(previous, page.messages));
+    } catch (error) { console.error("Older history loading failed", error); }
+    finally { if (generation === generationRef.current) { pagingRef.current = false; setLoadingOlder(false); } }
+  };
 
-      scrollToBottom(
-        "auto"
-      );
-
-    },
-    [
-      messages,
-      scrollToBottom,
-    ]
-  );
-
+  useLayoutEffect(() => {
+    visibleMessagesRef.current = messages;
+    const el = historyRef.current;
+    if (el && anchorRef.current) {
+      el.scrollTop = anchorRef.current.top + el.scrollHeight - anchorRef.current.height;
+      anchorRef.current = null;
+    } else if (el && (el.scrollHeight - el.scrollTop - el.clientHeight < 180 || messages.length <= 50)) {
+      scrollToBottom("auto");
+    }
+  }, [messages, scrollToBottom]);
 
   // ==========================================
   // SEND MESSAGE
@@ -1715,11 +1551,14 @@ useEffect(() => {
       ======================================= */}
 
       <main
+        ref={historyRef}
+        onScroll={event => { if (event.currentTarget.scrollTop < 40) loadOlder(); }}
         className="
           chat-messages
         "
       >
 
+        {hasOlder && !loading && <button type="button" onClick={loadOlder} disabled={loadingOlder} style={{ alignSelf: "center", margin: "8px auto" }}>{loadingOlder ? "Loading older messages..." : "Load older messages"}</button>}
         {loading ? (
 
           <div

@@ -117,6 +117,8 @@ const openDatabase =
       );
     `);
 
+    await db.execute(`CREATE INDEX IF NOT EXISTS idx_messages_page ON messages(owner_id, conversation_key, created_at, local_key);`);
+
     await db.execute(`
       CREATE INDEX IF NOT EXISTS
       idx_messages_pending
@@ -401,6 +403,19 @@ const saveMessages = async (ownerId, messages) => {
 // ============================================
 // GET CONVERSATION
 // ============================================
+
+const getMessagePage = async (ownerId, otherUserId, { before = null, limit = 50 } = {}) => {
+  const database = await initializeDatabase();
+  const args = [String(ownerId), createConversationKey(ownerId, otherUserId)];
+  const boundary = before ? " AND (created_at < ? OR (created_at = ? AND local_key < ?))" : "";
+  if (before) args.push(before.createdAt, before.createdAt, before.localKey);
+  args.push(Math.max(1, Math.min(200, Number(limit) || 50)) + 1);
+  const result = await database.query(`SELECT * FROM messages WHERE owner_id = ? AND conversation_key = ?${boundary} ORDER BY created_at DESC, local_key DESC LIMIT ?`, args);
+  const rows = result.values || [];
+  const size = args.at(-1) - 1;
+  const messages = rows.slice(0, size).map(mapRow).reverse();
+  return { messages, hasMore: rows.length > size, before: messages[0] ? { createdAt: messages[0].createdAt, localKey: messages[0].localKey } : before };
+};
 
 const getMessages =
   async (
@@ -767,6 +782,7 @@ export {
   saveMessage,
   saveMessages,
   getMessages,
+  getMessagePage,
   getPendingMessages,
   updateMessage,
   findByClientMessageId,
