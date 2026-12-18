@@ -515,7 +515,7 @@ useEffect(() => {
     if (event.type === "connect" || event.type === "reconnect") synchronize();
   });
   // Also recover missed socket events while the conversation is visible.
-  const timer = window.setInterval(onVisible, 10000);
+  const timer = window.setInterval(onVisible, 60000);
   return () => {
     cancelled = true;
     document.removeEventListener("visibilitychange", onVisible);

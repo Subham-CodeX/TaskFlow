@@ -18,9 +18,11 @@ export const getChatMessages = async (
     before = null,
     afterCreatedAt = null,
     afterId = null,
+    changes = false,
   } = options;
 
   const params = { limit };
+  if (changes) params.changes = "1";
 
   if (before) {
     params.before = before;

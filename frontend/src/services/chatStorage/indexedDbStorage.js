@@ -890,12 +890,14 @@ const getMessages = async (
   otherUserId
 ) => {
 
-  const all = await getAllMessages();
-
-  const key = createConversationKey(
-    ownerId,
-    otherUserId
-  );
+  const key = createConversationKey(ownerId, otherUserId);
+  const db = await openDatabase();
+  const all = await new Promise((resolve, reject) => {
+    const tx = db.transaction(MESSAGE_STORE, "readonly");
+    const request = tx.objectStore(MESSAGE_STORE).index("conversationKey").getAll(key);
+    tx.oncomplete = () => { db.close(); resolve(request.result || []); };
+    tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
+  });
 
   return all
     .filter(

@@ -27,6 +27,7 @@ const formatMessage = (message) => {
 
   return {
     id: message._id?.toString(),
+    updatedAt: message.updatedAt || message.createdAt,
 
     messageId: message.messageId,
     message_id: message.messageId,
@@ -348,6 +349,7 @@ const getMessagesAfter = async ({
   afterCreatedAt,
   afterId,
   limit = 200,
+  changes = false,
 }) => {
   if (
     !isValidObjectId(userId) ||
@@ -381,6 +383,7 @@ const getMessagesAfter = async ({
   };
 
   const filters = [conversationFilter];
+  const timeField = changes ? "updatedAt" : "createdAt";
 
   // Compound cursor: createdAt + MongoDB _id.
   if (afterCreatedAt || afterId) {
@@ -401,12 +404,12 @@ const getMessagesAfter = async ({
     filters.push({
       $or: [
         {
-          createdAt: {
+          [timeField]: {
             $gt: afterDate,
           },
         },
         {
-          createdAt: afterDate,
+          [timeField]: afterDate,
           _id: {
             $gt: new mongoose.Types.ObjectId(afterId),
           },
@@ -419,7 +422,7 @@ const getMessagesAfter = async ({
     $and: filters,
   })
     .sort({
-      createdAt: 1,
+      [timeField]: 1,
       _id: 1,
     })
     .limit(safeLimit)

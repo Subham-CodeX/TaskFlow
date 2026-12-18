@@ -96,24 +96,40 @@ export const syncConversation = ({ ownerId, otherUserId }) => {
   const key = JSON.stringify([String(ownerId), String(otherUserId)]);
   if (activeSyncs.has(key)) return activeSyncs.get(key);
   const run = (async () => {
-    let cursor = { createdAt: new Date(0).toISOString(), id: "000000000000000000000000" };
-    const allMessages = [];
+    const zero = "000000000000000000000000";
+    const epoch = { createdAt: new Date(0).toISOString(), id: zero };
+    let saved;
+    try { saved = JSON.parse(await ChatStorage.getLastSync(ownerId, otherUserId)); } catch { saved = null; }
+    // Versioned cursor: replay legacy history once, never trust a V2 cursor.
+    let cursor = saved?.version === 3 ? saved.cursor : epoch;
+    // Small overlap protects ordinary timestamp races; upserts are idempotent.
+    if (saved?.version === 3 && saved.complete) {
+      cursor = { createdAt: new Date(Math.max(0, Date.parse(cursor.createdAt) - 30000)).toISOString(), id: zero };
+    }
+    let latest = cursor;
+    const recent = [];
     while (true) {
       const messages = await getChatMessages(otherUserId, {
-        limit: SYNC_BATCH_SIZE, afterCreatedAt: cursor.createdAt, afterId: cursor.id,
+        limit: SYNC_BATCH_SIZE, afterCreatedAt: cursor.createdAt, afterId: cursor.id, changes: true,
       });
       if (!messages.length) break;
-      const latest = messages[messages.length - 1];
-      const next = { createdAt: latest.createdAt ?? latest.created_at, id: latest.id };
+      const last = messages.at(-1);
+      const next = { createdAt: last.updatedAt, id: last.id };
       if (!next.createdAt || !next.id || JSON.stringify(next) === JSON.stringify(cursor)) {
-        throw new Error("History pagination did not advance");
+        throw new Error("Change pagination did not advance; deploy V3 backend first");
       }
       await ChatStorage.saveMessages(ownerId, messages);
-      allMessages.push(...messages);
-      cursor = next;
+      // Commit cursor only after durable writes. A crash before this point replays safely.
+      await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 3, cursor: next, complete: false }));
+      recent.push(...messages);
+      if (recent.length > SYNC_BATCH_SIZE) recent.splice(0, recent.length - SYNC_BATCH_SIZE);
+      cursor = latest = next;
       if (messages.length < SYNC_BATCH_SIZE) break;
     }
-    return allMessages;
+    // Never move a completed cursor backwards on an empty overlap scan.
+    if (saved?.version === 3 && (saved.cursor.createdAt > latest.createdAt || (saved.cursor.createdAt === latest.createdAt && saved.cursor.id > latest.id))) latest = saved.cursor;
+    await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 3, cursor: latest, complete: true }));
+    return recent;
   })().finally(() => activeSyncs.delete(key));
   activeSyncs.set(key, run);
   return run;
