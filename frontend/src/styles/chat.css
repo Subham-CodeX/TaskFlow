@@ -4339,3 +4339,7 @@
 .chat-message-status.status-read {
   color: #53bdeb;
 }
+/* Stage 3: skip offscreen layout/paint where supported. This is not DOM virtualization. */
+@supports (content-visibility: auto) {
+  .chat-message-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+}

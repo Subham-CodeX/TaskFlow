@@ -261,6 +261,7 @@ const getChatHistory = async ({
   otherUserId,
   limit = 100,
   before = null,
+  beforeId = null,
 }) => {
   if (!isValidObjectId(userId)) {
     throw new Error(
@@ -303,25 +304,19 @@ const getChatHistory = async ({
   };
 
   if (before) {
-    const beforeDate =
-      new Date(before);
-
-    if (
-      !Number.isNaN(
-        beforeDate.getTime()
-      )
-    ) {
-      query.createdAt = {
-        $lt: beforeDate,
-      };
-    }
+    const date = new Date(before);
+    if (Number.isNaN(date.getTime())) throw new Error("Invalid history date");
+    if (beforeId) {
+      if (typeof beforeId !== "string" || beforeId.length > 128) throw new Error("Invalid history ID");
+      query.$and = [{ $or: [{ createdAt: { $lt: date } }, { createdAt: date, messageId: { $lt: beforeId } }] }];
+    } else query.createdAt = { $lt: date };
   }
 
   const messages =
     await Message.find(query)
       .sort({
         createdAt: -1,
-        _id: -1,
+        messageId: -1,
       })
       .limit(safeLimit)
       .lean();

@@ -24,6 +24,7 @@ import {
 
 import {
   sendMessageApi,
+  getChatMessages,
 } from "../../services/messageApi";
 
 import ChatStorage from
@@ -248,6 +249,9 @@ export default function ChatWindow({
   const visibleMessagesRef = useRef([]);
   const historyRef = useRef(null);
   const pageRef = useRef(null);
+  const remoteBeforeRef = useRef(null);
+  const localExhaustedRef = useRef(false);
+  const remoteExhaustedRef = useRef(false);
   const pagingRef = useRef(false);
   const generationRef = useRef(0);
   const anchorRef = useRef(null);
@@ -404,6 +408,9 @@ useEffect(() => {
     generationRef.current++;
     visibleMessagesRef.current = [];
     pageRef.current = null;
+    remoteBeforeRef.current = null;
+    localExhaustedRef.current = false;
+    remoteExhaustedRef.current = false;
     pagingRef.current = false;
     anchorRef.current = null;
     setHasOlder(false);
@@ -422,7 +429,8 @@ useEffect(() => {
       if (cancelled) return;
 
       pageRef.current = page.before;
-      setHasOlder(page.hasMore);
+      localExhaustedRef.current = !page.hasMore;
+      setHasOlder(page.hasMore || !remoteExhaustedRef.current);
       const localMessages = page.messages;
       // Merge instead of replacing messages.
       setMessages((previous) =>
@@ -508,10 +516,13 @@ useEffect(() => {
       // rather than displaying two disjoint ranges as a continuous history.
       if (!pageRef.current || (!overlap && localMessages.length)) {
         pageRef.current = page.before;
-        setHasOlder(page.hasMore);
+        localExhaustedRef.current = !page.hasMore;
+        remoteBeforeRef.current = null;
+        remoteExhaustedRef.current = false;
+        setHasOlder(true);
         setMessages(previous => mergeMessages(localMessages, previous.filter(message => !message.messageId)));
       } else {
-        if (page.hasMore) setHasOlder(true);
+        if (page.hasMore && !localExhaustedRef.current) setHasOlder(true);
         setMessages(previous => {
           const existing = new Set(previous.map(getMessageKey));
           return mergeMessages(previous, [...localMessages, ...result.messages.filter(message => existing.has(getMessageKey(message)))]);
@@ -1026,18 +1037,36 @@ useEffect(() => {
   // ==========================================
 
   const loadOlder = async () => {
-    if (pagingRef.current || !pageRef.current || !hasOlder) return;
+    if (pagingRef.current || !hasOlder || loading) return;
     const generation = generationRef.current;
     pagingRef.current = true;
     setLoadingOlder(true);
     try {
-      const page = await ChatStorage.getMessagePage(currentUserIdString, selectedUserIdString, { before: pageRef.current });
+      let older = [];
+      if (!localExhaustedRef.current && pageRef.current) {
+        const page = await ChatStorage.getMessagePage(currentUserIdString, selectedUserIdString, { before: pageRef.current });
+        if (generation !== generationRef.current) return;
+        pageRef.current = page.before;
+        localExhaustedRef.current = !page.hasMore;
+        older = page.messages;
+      } else if (!remoteExhaustedRef.current && navigator.onLine) {
+        const oldest = visibleMessagesRef.current.find(message => message.messageId);
+        // Include the boundary millisecond on the first remote page: local keys
+        // and server message IDs can order equal timestamps differently.
+        const boundary = remoteBeforeRef.current || (oldest ? { before: new Date(Date.parse(oldest.createdAt) + 1).toISOString() } : {});
+        const page = await getChatMessages(selectedUserIdString, { limit: 50, ...boundary });
+        if (generation !== generationRef.current) return;
+        await ChatStorage.saveMessages(currentUserIdString, page);
+        if (generation !== generationRef.current) return;
+        if (page.length) remoteBeforeRef.current = { before: page[0].createdAt, beforeId: page[0].messageId };
+        remoteExhaustedRef.current = page.length < 50;
+        older = page;
+      }
       if (generation !== generationRef.current) return;
       const el = historyRef.current;
-      if (el) anchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
-      pageRef.current = page.before;
-      setHasOlder(page.hasMore);
-      setMessages(previous => mergeMessages(previous, page.messages));
+      if (el && older.length) anchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
+      setHasOlder(!localExhaustedRef.current || !remoteExhaustedRef.current);
+      if (older.length) setMessages(previous => mergeMessages(previous, older));
     } catch (error) { console.error("Older history loading failed", error); }
     finally { if (generation === generationRef.current) { pagingRef.current = false; setLoadingOlder(false); } }
   };
@@ -1552,7 +1581,7 @@ useEffect(() => {
 
       <main
         ref={historyRef}
-        onScroll={event => { if (event.currentTarget.scrollTop < 40) loadOlder(); }}
+        onScroll={event => { if (event.currentTarget.scrollTop < 40 && !localExhaustedRef.current) loadOlder(); }}
         className="
           chat-messages
         "

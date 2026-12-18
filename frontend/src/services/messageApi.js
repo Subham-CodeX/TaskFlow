@@ -16,6 +16,7 @@ export const getChatMessages = async (
   const {
     limit = 100,
     before = null,
+    beforeId = null,
     afterCreatedAt = null,
     afterId = null,
     changes = false,
@@ -26,6 +27,7 @@ export const getChatMessages = async (
 
   if (before) {
     params.before = before;
+    if (beforeId) params.beforeId = beforeId;
   }
 
   if (afterCreatedAt && afterId) {

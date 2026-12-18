@@ -157,4 +157,6 @@ const Message = mongoose.model(
   messageSchema
 );
 
+messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1, messageId: -1 });
+
 module.exports = Message;

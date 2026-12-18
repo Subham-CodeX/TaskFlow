@@ -100,10 +100,10 @@ export const syncConversation = ({ ownerId, otherUserId }) => {
     const epoch = { createdAt: new Date(0).toISOString(), id: zero };
     let saved;
     try { saved = JSON.parse(await ChatStorage.getLastSync(ownerId, otherUserId)); } catch { saved = null; }
-    // Versioned cursor: replay legacy history once, never trust a V2 cursor.
-    let cursor = saved?.version === 3 ? saved.cursor : epoch;
+    // Versioned cursor: replay legacy history once after correcting change-query mode, never trust a V2 cursor.
+    let cursor = saved?.version === 4 ? saved.cursor : epoch;
     // Small overlap protects ordinary timestamp races; upserts are idempotent.
-    if (saved?.version === 3 && saved.complete) {
+    if (saved?.version === 4 && saved.complete) {
       cursor = { createdAt: new Date(Math.max(0, Date.parse(cursor.createdAt) - 30000)).toISOString(), id: zero };
     }
     let latest = cursor;
@@ -120,15 +120,15 @@ export const syncConversation = ({ ownerId, otherUserId }) => {
       }
       await ChatStorage.saveMessages(ownerId, messages);
       // Commit cursor only after durable writes. A crash before this point replays safely.
-      await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 3, cursor: next, complete: false }));
+      await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 4, cursor: next, complete: false }));
       recent.push(...messages);
       if (recent.length > SYNC_BATCH_SIZE) recent.splice(0, recent.length - SYNC_BATCH_SIZE);
       cursor = latest = next;
       if (messages.length < SYNC_BATCH_SIZE) break;
     }
     // Never move a completed cursor backwards on an empty overlap scan.
-    if (saved?.version === 3 && (saved.cursor.createdAt > latest.createdAt || (saved.cursor.createdAt === latest.createdAt && saved.cursor.id > latest.id))) latest = saved.cursor;
-    await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 3, cursor: latest, complete: true }));
+    if (saved?.version === 4 && (saved.cursor.createdAt > latest.createdAt || (saved.cursor.createdAt === latest.createdAt && saved.cursor.id > latest.id))) latest = saved.cursor;
+    await ChatStorage.setLastSync(ownerId, otherUserId, JSON.stringify({ version: 4, cursor: latest, complete: true }));
     return recent;
   })().finally(() => activeSyncs.delete(key));
   activeSyncs.set(key, run);

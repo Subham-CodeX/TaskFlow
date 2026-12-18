@@ -141,6 +141,7 @@ exports.getMessages = async (
 
       limit:
         req.query.limit || 200,
+      changes: req.query.changes === "1",
     });
 
     const safeLimit = Math.min(
@@ -180,6 +181,7 @@ exports.getMessages = async (
         limit,
 
         before,
+        beforeId: req.query.beforeId || null,
       });
 
     // ========================================
