@@ -1,6 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
+console.warn(
+  "[TASKFLOW SESSION] NATIVE STORAGE LOADED"
+);
+
 const TOKEN_KEY = "taskflowToken";
 const SESSION_KEY = "taskflowSession_v1";
 

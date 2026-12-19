@@ -1,7 +1,10 @@
-
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Network } from "@capacitor/network";
+
+console.warn(
+  "[TASKFLOW LIFECYCLE] SERVICE LOADED"
+);
 
 let state = {
   isActive: true,

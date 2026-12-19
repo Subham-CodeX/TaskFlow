@@ -25,6 +25,9 @@ import {
   disconnectSocket,
 } from "@taskflow/session";
 
+console.warn(
+  "[TASKFLOW AUTH] NEW AUTH CONTEXT LOADED"
+);
 const AuthContext = createContext(null);
 
 const isAndroid =
