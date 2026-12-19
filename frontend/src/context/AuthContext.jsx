@@ -8,14 +8,13 @@ import {
 } from "react";
 
 import { Capacitor } from "@capacitor/core";
-
 import API from "../services/api";
-
 import useAppLifecycle from "../hooks/useAppLifecycle";
 
 import {
   getAuthToken,
   getCachedSession,
+  restoreSession,
   saveSession,
   clearSession,
   isTokenExpired,
@@ -25,7 +24,6 @@ import {
   connectSocket,
   disconnectSocket,
 } from "@taskflow/session";
-
 
 const AuthContext = createContext(null);
 
@@ -37,12 +35,15 @@ export function AuthProvider({ children }) {
 
   const [loading, setLoading] = useState(true);
 
+  const [bootstrapped, setBootstrapped] =
+    useState(false);
+
   const [sessionStatus, setSessionStatus] =
     useState("loading");
 
-  const requestRef = useRef(null);
-
   const generationRef = useRef(0);
+
+  const requestRef = useRef(null);
 
   const {
     isOnline,
@@ -50,8 +51,7 @@ export function AuthProvider({ children }) {
     initialized,
   } = useAppLifecycle();
 
-
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     generationRef.current += 1;
 
     requestRef.current?.controller.abort();
@@ -60,26 +60,23 @@ export function AuthProvider({ children }) {
 
     disconnectSocket();
 
-    clearSession();
+    const clearing = clearSession();
 
     setUser(null);
 
     setSessionStatus("unauthenticated");
 
     setLoading(false);
-  }, []);
 
+    await clearing;
+  }, []);
 
   const verifySession = useCallback(() => {
     const token = getAuthToken();
 
     if (!token || isTokenExpired(token)) {
-      logout();
-
-      return Promise.resolve(null);
+      return logout().then(() => null);
     }
-
-    // Prevent duplicate verification requests.
 
     if (requestRef.current?.token === token) {
       return requestRef.current.promise;
@@ -91,28 +88,29 @@ export function AuthProvider({ children }) {
 
     const generation = generationRef.current;
 
-    const isCurrentSession = () =>
+    const isCurrent = () =>
       !controller.signal.aborted &&
       generationRef.current === generation &&
       getAuthToken() === token;
 
-    const request = (async () => {
+    const promise = (async () => {
       try {
         const response = await API.get(
           "/auth/me",
           {
             signal: controller.signal,
+            timeout: 15000,
           }
         );
 
-        if (!isCurrentSession()) {
-          return null;
-        }
+        if (!isCurrent()) return null;
 
-        const verifiedUser = saveSession(
+        const verifiedUser = await saveSession(
           token,
           response.data.user
         );
+
+        if (!isCurrent()) return null;
 
         setUser(verifiedUser);
 
@@ -120,16 +118,21 @@ export function AuthProvider({ children }) {
 
         connectSocket(token);
 
+        console.info(
+          "[Auth] Server session verified"
+        );
+
         return verifiedUser;
       } catch (error) {
-        if (!isCurrentSession()) {
-          return null;
-        }
+        if (!isCurrent()) return null;
 
         const status = error.response?.status;
 
+        // Only rejected authentication
+        // should invalidate the session.
+
         if (status === 401 || status === 403) {
-          logout();
+          await logout();
 
           return null;
         }
@@ -139,8 +142,6 @@ export function AuthProvider({ children }) {
           status === 408 ||
           status === 429 ||
           status >= 500;
-
-        // Android offline recovery.
 
         const cachedSession =
           isAndroid && temporaryFailure
@@ -152,6 +153,10 @@ export function AuthProvider({ children }) {
 
           setSessionStatus("offline");
 
+          console.info(
+            "[Auth] Using cached offline session"
+          );
+
           return cachedSession.user;
         }
 
@@ -161,7 +166,7 @@ export function AuthProvider({ children }) {
 
         return null;
       } finally {
-        if (isCurrentSession()) {
+        if (isCurrent()) {
           setLoading(false);
         }
       }
@@ -170,29 +175,113 @@ export function AuthProvider({ children }) {
     requestRef.current = {
       token,
       controller,
-      promise: request,
+      promise,
     };
 
-    request.finally(() => {
+    const cleanup = () => {
       if (
         requestRef.current?.controller ===
         controller
       ) {
         requestRef.current = null;
       }
-    });
+    };
 
-    return request;
+    promise.then(cleanup, cleanup);
+
+    return promise;
+  }, [logout]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const generation = generationRef.current;
+
+    const bootstrap = async () => {
+      try {
+        // Native session recovery must happen
+        // before any network verification.
+
+        const session = isAndroid
+          ? await restoreSession()
+          : null;
+
+        if (
+          cancelled ||
+          generationRef.current !== generation
+        ) {
+          return;
+        }
+
+        if (session) {
+          setUser(session.user);
+
+          setSessionStatus("offline");
+
+          setLoading(false);
+
+          console.info(
+            "[Auth] Offline session restored"
+          );
+        } else {
+          const token = getAuthToken();
+
+          if (!token || isTokenExpired(token)) {
+            await logout();
+          }
+        }
+      } catch (error) {
+        console.error(
+          "[Auth] Bootstrap error:",
+          error
+        );
+
+        if (
+          !cancelled &&
+          generationRef.current === generation
+        ) {
+          const cached = isAndroid
+            ? getCachedSession()
+            : null;
+
+          setUser(cached?.user || null);
+
+          setSessionStatus(
+            cached ? "offline" : "unavailable"
+          );
+
+          setLoading(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setBootstrapped(true);
+        }
+      }
+    };
+
+    bootstrap();
+
+    return () => {
+      cancelled = true;
+    };
   }, [logout]);
 
 
   useEffect(() => {
-    if (!initialized) return;
+    if (!bootstrapped || !initialized) {
+      return;
+    }
 
     const token = getAuthToken();
 
-    if (!token || isTokenExpired(token)) {
-      logout();
+    if (!token) {
+      setLoading(false);
+
+      return;
+    }
+
+    if (isOnline && isActive) {
+      verifySession();
 
       return;
     }
@@ -201,53 +290,27 @@ export function AuthProvider({ children }) {
       ? getCachedSession()
       : null;
 
-    // Restore local Android session immediately.
-
     if (cachedSession) {
       setUser(cachedSession.user);
 
       setSessionStatus("offline");
-
-      setLoading(false);
-    }
-
-    // Verify with server when network is available.
-
-    if (isOnline) {
-      verifySession();
-    } else if (!cachedSession) {
+    } else {
       setSessionStatus("unavailable");
-
-      setLoading(false);
     }
+
+    setLoading(false);
   }, [
+    bootstrapped,
     initialized,
     isOnline,
-    logout,
-    verifySession,
-  ]);
-
-
-  useEffect(() => {
-    if (
-      initialized &&
-      isActive &&
-      isOnline &&
-      getAuthToken()
-    ) {
-      verifySession();
-    }
-  }, [
-    initialized,
     isActive,
-    isOnline,
     verifySession,
   ]);
 
 
   useEffect(() => {
     const handleInvalidSession = () => {
-      logout();
+      logout().catch(console.error);
     };
 
     window.addEventListener(
@@ -276,27 +339,38 @@ export function AuthProvider({ children }) {
     );
 
     if (generationRef.current !== generation) {
-      throw new Error(
-        "Authentication session changed"
-      );
+      throw new Error("Session changed");
     }
 
     generationRef.current += 1;
+
+    const loginGeneration =
+      generationRef.current;
 
     requestRef.current?.controller.abort();
 
     requestRef.current = null;
 
-    const token = response.data.token;
-
-    const authenticatedUser = saveSession(
-      token,
-      response.data.user
-    );
+    const { token, user: loginUser } =
+      response.data;
 
     disconnectSocket();
 
-    setUser(authenticatedUser);
+    // IMPORTANT: Wait until native storage is complete.
+
+    const savedUser = await saveSession(
+      token,
+      loginUser
+    );
+
+    if (
+      generationRef.current !== loginGeneration ||
+      getAuthToken() !== token
+    ) {
+      throw new Error("Session changed");
+    }
+
+    setUser(savedUser);
 
     setSessionStatus("authenticated");
 
@@ -306,7 +380,6 @@ export function AuthProvider({ children }) {
 
     return response.data;
   };
-
 
   const register = async (
     name,
@@ -325,32 +398,26 @@ export function AuthProvider({ children }) {
     return response.data;
   };
 
-
   const refreshUser = async () => {
-    if (!getAuthToken()) {
-      return null;
-    }
+    if (!getAuthToken()) return null;
 
     return verifySession();
   };
 
-
   const retrySession = async () => {
-    if (!getAuthToken()) {
-      return null;
-    }
+    if (!getAuthToken()) return null;
 
     setLoading(true);
 
     return verifySession();
   };
 
-
   return (
     <AuthContext.Provider
       value={{
         user,
-        loading,
+
+        loading: loading || !bootstrapped,
 
         login,
         register,

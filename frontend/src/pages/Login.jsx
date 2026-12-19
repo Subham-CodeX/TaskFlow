@@ -1,5 +1,6 @@
 import {
   useState,
+  useEffect,
 } from "react";
 
 import {
@@ -27,6 +28,8 @@ export default function Login() {
 
   const {
     login,
+    user,
+    loading: authLoading,
   } = useAuth();
 
   const [
@@ -55,9 +58,28 @@ export default function Login() {
   ] = useState(false);
 
 
-  // =====================================
-  // LOGIN
-  // =====================================
+useEffect(() => {
+  if (authLoading || !user) {
+    return;
+  }
+
+  if (user.profileComplete === false) {
+    navigate("/profile/complete", {
+      replace: true,
+    });
+
+    return;
+  }
+
+  navigate("/", {
+    replace: true,
+  });
+}, [
+  user,
+  authLoading,
+  navigate,
+]);
+
 
   const handleSubmit =
     async (e) => {
@@ -96,7 +118,6 @@ export default function Login() {
 
         /*
          * IMPORTANT:
-         *
          * New users who haven't completed
          * their profile must go to
          * /profile/complete.
@@ -150,10 +171,6 @@ export default function Login() {
 
     <AuthLayout mode="login">
 
-      {/* =================================
-          HEADING
-      ================================= */}
-
       <div className="auth-heading">
 
         <p className="auth-heading-label">
@@ -172,10 +189,6 @@ export default function Login() {
       </div>
 
 
-      {/* =================================
-          ERROR
-      ================================= */}
-
       {error && (
 
         <div className="auth-error">
@@ -190,10 +203,6 @@ export default function Login() {
 
       )}
 
-
-      {/* =================================
-          FORM
-      ================================= */}
 
       <form
         className="auth-form"

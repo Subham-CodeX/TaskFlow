@@ -1,6 +1,24 @@
+import { Capacitor } from "@capacitor/core";
+import { Preferences } from "@capacitor/preferences";
 
 const TOKEN_KEY = "taskflowToken";
 const SESSION_KEY = "taskflowSession_v1";
+
+const isAndroid =
+  Capacitor.getPlatform() === "android";
+
+let storageQueue = Promise.resolve();
+
+// Serialize native writes and removals.
+const queueStorage = (operation) => {
+  const result = storageQueue.then(operation);
+
+  storageQueue = result.catch((error) => {
+    console.error("Session storage error:", error);
+  });
+
+  return result;
+};
 
 
 export const getAuthToken = () => {
@@ -10,100 +28,190 @@ export const getAuthToken = () => {
 
 const decodeToken = (token) => {
   try {
-    const payload = token.split(".")[1];
-
-    const base64 = payload
+    const payload = token
+      .split(".")[1]
       .replace(/-/g, "+")
       .replace(/_/g, "/");
 
-    return JSON.parse(atob(base64));
+    const padded = payload.padEnd(
+      Math.ceil(payload.length / 4) * 4,
+      "="
+    );
+
+    return JSON.parse(atob(padded));
   } catch {
     return null;
   }
 };
-
 
 export const isTokenExpired = (token) => {
   if (!token) return true;
 
   const payload = decodeToken(token);
 
-  if (!payload?.id || !Number.isFinite(payload.exp)) {
+  if (
+    !payload?.id ||
+    !Number.isFinite(payload.exp)
+  ) {
     return true;
   }
 
   return Date.now() >= payload.exp * 1000;
 };
 
-
-export const saveSession = (token, user) => {
-  const payload = decodeToken(token);
-
-  const userId = user?._id || user?.id;
-
-  if (
-    !token ||
-    !userId ||
-    !payload ||
-    String(payload.id) !== String(userId) ||
-    isTokenExpired(token)
-  ) {
-    throw new Error("Invalid authentication session");
+const validateSession = (session) => {
+  if (!session?.token || !session?.user) {
+    return false;
   }
 
+  if (isTokenExpired(session.token)) {
+    return false;
+  }
+
+  const payload = decodeToken(session.token);
+
+  const userId =
+    session.user._id || session.user.id;
+
+  return (
+    String(payload.id) === String(userId) &&
+    String(session.userId) === String(userId)
+  );
+};
+
+export const saveSession = async (token, user) => {
+  const userId = user?._id || user?.id;
+
   const session = {
-    userId: String(userId),
     token,
+    userId: String(userId),
+
     user: {
       ...user,
-      id: String(userId),
       _id: String(userId),
+      id: String(userId),
     },
+
     verifiedAt: Date.now(),
   };
 
+  if (!validateSession(session)) {
+    throw new Error("Invalid authentication session");
+  }
+
+  const serialized = JSON.stringify(session);
+
+  // Existing API compatibility.
   localStorage.setItem(TOKEN_KEY, token);
 
   localStorage.setItem(
     SESSION_KEY,
-    JSON.stringify(session)
+    serialized
   );
+
+  // Native Android persistence.
+  if (isAndroid) {
+    await queueStorage(() =>
+      Preferences.set({
+        key: SESSION_KEY,
+        value: serialized,
+      })
+    );
+  }
+
+  console.info("[Session] Session saved");
 
   return session.user;
 };
 
-
 export const getCachedSession = () => {
   try {
-    const token = getAuthToken();
+    const raw = localStorage.getItem(
+      SESSION_KEY
+    );
 
-    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
 
-    if (!token || !raw || isTokenExpired(token)) {
+    const session = JSON.parse(raw);
+
+    if (!validateSession(session)) {
       return null;
     }
 
-    const session = JSON.parse(raw);
-    const payload = decodeToken(token);
-
-    if (
-      session.token !== token ||
-      String(session.userId) !== String(payload.id) ||
-      String(session.user?._id || session.user?.id) !==
-        String(payload.id)
-    ) {
+    if (session.token !== getAuthToken()) {
       return null;
     }
 
     return session;
-  } catch (error) {
-    console.error("Session recovery failed:", error);
-
+  } catch {
     return null;
   }
 };
 
-export const updateCachedUser = (user) => {
+export const restoreSession = async () => {
+  if (isAndroid) {
+    await storageQueue;
+
+    const { value } = await Preferences.get({
+      key: SESSION_KEY,
+    });
+
+    if (value) {
+      try {
+        const session = JSON.parse(value);
+
+        if (!validateSession(session)) {
+          await clearSession();
+
+          console.warn(
+            "[Session] Native session invalid or expired"
+          );
+
+          return null;
+        }
+
+        localStorage.setItem(
+          TOKEN_KEY,
+          session.token
+        );
+
+        localStorage.setItem(
+          SESSION_KEY,
+          value
+        );
+
+        console.info(
+          "[Session] Native session restored"
+        );
+
+        return session;
+      } catch (error) {
+        console.error(
+          "[Session] Native recovery failed",
+          error
+        );
+
+        return null;
+      }
+    }
+  }
+
+  const cachedSession = getCachedSession();
+
+  // Migrate existing Stage 1B session.
+  if (cachedSession && isAndroid) {
+    await queueStorage(() =>
+      Preferences.set({
+        key: SESSION_KEY,
+        value: JSON.stringify(cachedSession),
+      })
+    );
+  }
+
+  return cachedSession;
+};
+
+export const updateCachedUser = async (user) => {
   const token = getAuthToken();
 
   if (!token || !user) {
@@ -113,9 +221,20 @@ export const updateCachedUser = (user) => {
   return saveSession(token, user);
 };
 
-export const clearSession = () => {
+export const clearSession = async () => {
   localStorage.removeItem(TOKEN_KEY);
+
   localStorage.removeItem(SESSION_KEY);
+
+  if (isAndroid) {
+    await queueStorage(() =>
+      Preferences.remove({
+        key: SESSION_KEY,
+      })
+    );
+  }
+
+  console.info("[Session] Session cleared");
 };
 
 export const invalidateSession = (expectedToken) => {
@@ -126,7 +245,7 @@ export const invalidateSession = (expectedToken) => {
     return;
   }
 
-  clearSession();
+  clearSession().catch(console.error);
 
   window.dispatchEvent(
     new Event("taskflow:session-invalidated")
