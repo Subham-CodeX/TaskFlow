@@ -3,91 +3,129 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig(({ mode }) => ({
-  build: { outDir: mode === "android" ? "dist-android" : "dist" },
-  resolve: {
-    alias: {
-      "@taskflow/chat": fileURLToPath(new URL(`./src/platform/chat.${mode === "android" ? "android" : "web"}.jsx`, import.meta.url)),
-      "@taskflow/session": fileURLToPath(new URL(`./src/platform/session.${mode === "android" ? "android" : "web"}.js`, import.meta.url)),
+export default defineConfig(({ mode }) => {
+
+  const isAndroid = mode === "android";
+
+  return {
+
+    build: {
+      outDir: isAndroid ? "dist-android" : "dist",
     },
-  },
 
-  plugins: [
+    resolve: {
+      alias: {
 
-    react(),
+        "@taskflow/chat": fileURLToPath(
+          new URL(
+            isAndroid
+              ? "./src/platform/chat.android.jsx"
+              : "./src/platform/chat.web.jsx",
+            import.meta.url
+          )
+        ),
 
-    ...(mode === "android" ? [] : [VitePWA({
+        "@taskflow/session": fileURLToPath(
+          new URL(
+            isAndroid
+              ? "./src/platform/session.android.js"
+              : "./src/platform/session.web.js",
+            import.meta.url
+          )
+        ),
 
-      registerType: "autoUpdate",
-
-      injectRegister: "auto",
-
-      devOptions: {
-
-        enabled: true,
+        "@taskflow/pwa": fileURLToPath(
+          new URL(
+            isAndroid
+              ? "./src/platform/pwa.android.js"
+              : "./src/platform/pwa.web.js",
+            import.meta.url
+          )
+        ),
 
       },
+    },
 
-      includeAssets: [
+    plugins: [
 
-        "favicon.svg",
+      react(),
 
-        "apple-touch-icon.png",
+      ...(
+        isAndroid
+          ? []
+          : [
 
-        "maskable-icon-512.png",
+              VitePWA({
 
-      ],
+                registerType: "autoUpdate",
 
-      manifest: {
+                injectRegister: "auto",
 
-        id: "/",
+                devOptions: {
+                  enabled: true,
+                },
 
-        name: "TaskFlow",
+                includeAssets: [
+                  "favicon.svg",
+                  "apple-touch-icon.png",
+                  "maskable-icon-512.png",
+                ],
 
-        short_name: "TaskFlow",
+                manifest: {
 
-        description:
-          "Modern Todo App built with React",
+                  id: "/",
 
-        theme_color: "#6F42F5",
+                  name: "TaskFlow",
 
-        background_color: "#ffffff",
+                  short_name: "TaskFlow",
 
-        display: "standalone",
+                  description:
+                    "Modern Todo App built with React",
 
-        orientation: "portrait",
+                  theme_color: "#6F42F5",
 
-        start_url: "/",
+                  background_color: "#ffffff",
 
-        scope: "/",
+                  display: "standalone",
 
-        icons: [
+                  orientation: "portrait",
 
-          {
-            src: "icon-192.png",
-            sizes: "192x192",
-            type: "image/png",
-          },
+                  start_url: "/",
 
-          {
-            src: "icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-          },
+                  scope: "/",
 
-          {
-            src: "maskable-icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          }
+                  icons: [
 
-        ]
+                    {
+                      src: "icon-192.png",
+                      sizes: "192x192",
+                      type: "image/png",
+                    },
 
-      }
+                    {
+                      src: "icon-512.png",
+                      sizes: "512x512",
+                      type: "image/png",
+                    },
 
-    })])
+                    {
+                      src: "maskable-icon-512.png",
+                      sizes: "512x512",
+                      type: "image/png",
+                      purpose: "maskable",
+                    },
 
-  ]
+                  ],
 
-}));
+                },
+
+              }),
+
+            ]
+      ),
+
+    ],
+
+  };
+
+});
