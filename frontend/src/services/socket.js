@@ -1,20 +1,8 @@
 import { io } from "socket.io-client";
 
-// ============================================
-// SINGLE SOCKET INSTANCE
-// ============================================
-
 let socket = null;
 
-// ============================================
-// SOCKET STATE LISTENERS
-// ============================================
-
 const listeners = new Set();
-
-// ============================================
-// NOTIFY STATE LISTENERS
-// ============================================
 
 const notifyListeners = (
   event
@@ -33,9 +21,8 @@ const notifyListeners = (
   );
 };
 
-// ============================================
+
 // CREATE SOCKET
-// ============================================
 
 const createSocket = (
   token
@@ -72,9 +59,7 @@ const createSocket = (
       }
     );
 
-  // ==========================================
   // CONNECT
-  // ==========================================
 
   instance.on(
     "connect",
@@ -90,9 +75,7 @@ const createSocket = (
     }
   );
 
-  // ==========================================
   // DISCONNECT
-  // ==========================================
 
   instance.on(
     "disconnect",
@@ -112,9 +95,7 @@ const createSocket = (
     }
   );
 
-  // ==========================================
   // CONNECTION ERROR
-  // ==========================================
 
   instance.on(
     "connect_error",
@@ -135,9 +116,7 @@ const createSocket = (
     }
   );
 
-  // ==========================================
   // RECONNECT ATTEMPT
-  // ==========================================
 
   instance.io.on(
     "reconnect_attempt",
@@ -151,9 +130,8 @@ const createSocket = (
     }
   );
 
-  // ==========================================
+
   // RECONNECT
-  // ==========================================
 
   instance.io.on(
     "reconnect",
@@ -177,66 +155,63 @@ const createSocket = (
   return instance;
 };
 
-// ============================================
+
 // CONNECT SOCKET
-// ============================================
 
-export const connectSocket =
-  (
-    token
-  ) => {
-    if (!token) {
-      console.warn(
-        "Cannot connect socket without token"
-      );
+export const connectSocket = (token) => {
+  if (!token) {
+    console.warn(
+      "Cannot connect socket without token"
+    );
 
-      return null;
+    return null;
+  }
+
+  // ACCOUNT OR TOKEN CHANGED
+
+  if (
+    socket &&
+    socket.auth?.token !== token
+  ) {
+    socket.removeAllListeners();
+
+    socket.disconnect();
+
+    socket = null;
+  }
+
+  // REUSE EXISTING SOCKET
+
+  if (socket) {
+    if (!socket.connected && !socket.active) {
+      socket.connect();
     }
-
-    // ========================================
-    // EXISTING SOCKET
-    // ========================================
-
-    if (socket) {
-      socket.auth = {
-        token,
-      };
-
-      if (
-        !socket.connected
-      ) {
-        socket.connect();
-      }
-
-      return socket;
-    }
-
-    // ========================================
-    // CREATE NEW SOCKET
-    // ========================================
-
-    socket =
-      createSocket(
-        token
-      );
-
-    socket.connect();
 
     return socket;
-  };
+  }
 
-// ============================================
+  // CREATE NEW SOCKET
+
+  socket = createSocket(token);
+
+  socket.connect();
+
+  return socket;
+};
+
+
+
 // GET SOCKET
-// ============================================
+
 
 export const getSocket =
   () => {
     return socket;
   };
 
-// ============================================
+
 // SOCKET CONNECTED?
-// ============================================
+
 
 export const isSocketConnected =
   () => {
@@ -246,9 +221,7 @@ export const isSocketConnected =
     );
   };
 
-// ============================================
 // SUBSCRIBE SOCKET STATE
-// ============================================
 
 export const subscribeSocket =
   (
@@ -265,9 +238,7 @@ export const subscribeSocket =
     };
   };
 
-// ============================================
 // FORCE RECONNECT
-// ============================================
 
 export const reconnectSocket =
   () => {
@@ -279,9 +250,7 @@ export const reconnectSocket =
     }
   };
 
-// ============================================
 // DISCONNECT
-// ============================================
 
 export const disconnectSocket =
   () => {

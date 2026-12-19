@@ -1,20 +1,35 @@
+
 import axios from "axios";
+
+import {
+  getAuthToken,
+  invalidateSession,
+} from "./sessionStorage";
 
 const API = axios.create({
   baseURL: `${import.meta.env.VITE_API_URL}/api`,
+  timeout: 20000,
 });
 
-// =================================
-// REQUEST INTERCEPTOR
-// =================================
+
+const isPublicAuthRequest = (url = "") => {
+  const path = url.split("?")[0];
+
+  return (
+    path.startsWith("/auth/") &&
+    path !== "/auth/me"
+  );
+};
+
 
 API.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem(
-      "taskflowToken"
-    );
+    const token = getAuthToken();
 
-    if (token) {
+    if (
+      token &&
+      !isPublicAuthRequest(config.url)
+    ) {
       config.headers.Authorization =
         `Bearer ${token}`;
     }
@@ -22,173 +37,143 @@ API.interceptors.request.use(
     return config;
   },
 
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
-// =================================
-// RESPONSE INTERCEPTOR
-// =================================
 
 API.interceptors.response.use(
   (response) => response,
 
   (error) => {
+    const status = error.response?.status;
+
+    const config = error.config;
+
+    const authorization =
+      config?.headers?.get?.("Authorization") ||
+      config?.headers?.Authorization;
+
+    const requestToken =
+      typeof authorization === "string" &&
+      authorization.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : null;
+
+    // Only invalidate the session belonging
+    // to the rejected authenticated request.
+
     if (
-      error.response?.status === 401
+      status === 401 &&
+      requestToken &&
+      !isPublicAuthRequest(config?.url)
     ) {
-      localStorage.removeItem(
-        "taskflowToken"
-      );
+      invalidateSession(requestToken);
     }
+
+    // Network failures and server errors
+    // must not clear the saved session.
 
     return Promise.reject(error);
   }
 );
 
-// =================================
-// TASK API
-// =================================
 
-// Get Tasks
 export const getTasks = async () => {
-  const response =
-    await API.get("/tasks");
+  const response = await API.get("/tasks");
 
   return response.data;
 };
 
-// Create Task
-export const createTask = async (
-  taskData
-) => {
-  const response =
-    await API.post(
-      "/tasks",
-      taskData
-    );
+export const createTask = async (taskData) => {
+  const response = await API.post(
+    "/tasks",
+    taskData
+  );
 
   return response.data;
 };
 
-// Update Task
 export const updateTask = async (
   taskId,
   updatedData
 ) => {
-  const response =
-    await API.put(
-      `/tasks/${taskId}`,
-      updatedData
-    );
+  const response = await API.put(
+    `/tasks/${taskId}`,
+    updatedData
+  );
 
   return response.data;
 };
 
-// Delete Task
-export const deleteTask = async (
-  taskId
+export const deleteTask = async (taskId) => {
+  const response = await API.delete(
+    `/tasks/${taskId}`
+  );
+
+  return response.data;
+};
+
+export const toggleTaskComplete = async (
+  taskId,
+  completed
 ) => {
-  const response =
-    await API.delete(
-      `/tasks/${taskId}`
-    );
+  const response = await API.put(
+    `/tasks/${taskId}`,
+    { completed }
+  );
 
   return response.data;
 };
 
-// Toggle Complete
-export const toggleTaskComplete =
-  async (
-    taskId,
-    completed
-  ) => {
-    const response =
-      await API.put(
-        `/tasks/${taskId}`,
-        {
-          completed,
-        }
-      );
 
-    return response.data;
-  };
+export const getProfile = async () => {
+  const response = await API.get(
+    "/users/profile"
+  );
 
-// =================================
-// PROFILE API
-// =================================
+  return response.data;
+};
 
-// Get User Profile
-export const getProfile =
-  async () => {
+export const updateProfile = async (
+  profileData
+) => {
+  const response = await API.put(
+    "/users/profile",
+    profileData
+  );
 
-    const response =
-      await API.get(
-        "/users/profile"
-      );
+  return response.data;
+};
 
-    return response.data;
-  };
+export const changePassword = async (
+  currentPassword,
+  newPassword
+) => {
+  const response = await API.put(
+    "/users/change-password",
+    {
+      currentPassword,
+      newPassword,
+    }
+  );
 
-// Update User Profile
-export const updateProfile =
-  async (profileData) => {
+  return response.data;
+};
 
-    const response =
-      await API.put(
-        "/users/profile",
-        profileData
-      );
 
-    return response.data;
-  };
+export const uploadProfileImage = async (
+  file
+) => {
+  const formData = new FormData();
 
-// Change Password
-export const changePassword =
-  async (
-    currentPassword,
-    newPassword
-  ) => {
+  formData.append("profileImage", file);
 
-    const response =
-      await API.put(
-        "/users/change-password",
-        {
-          currentPassword,
-          newPassword,
-        }
-      );
+  const response = await API.post(
+    "/users/profile/image",
+    formData
+  );
 
-    return response.data;
-  };
-
-// =================================
-// PROFILE IMAGE UPLOAD
-// =================================
-
-export const uploadProfileImage =
-  async (file) => {
-
-    const formData =
-      new FormData();
-
-    formData.append(
-      "profileImage",
-      file
-    );
-
-    const response =
-      await API.post(
-        "/users/profile/image",
-        formData
-      );
-
-    return response.data;
-  };
-
-// =================================
-// EXPORT
-// =================================
+  return response.data;
+};
 
 export default API;
