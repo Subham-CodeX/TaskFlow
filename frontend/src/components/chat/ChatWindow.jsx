@@ -15,6 +15,7 @@ import {
   getSocket,
   isSocketConnected,
   subscribeSocket,
+  reconnectSocket,
 } from "../../services/socket";
 
 import {
@@ -26,6 +27,8 @@ import {
   sendMessageApi,
   getChatMessages,
 } from "../../services/messageApi";
+
+import { createRecoveryQueue } from "../../services/chatRecovery";
 
 import ChatStorage from
   "../../services/chatStorage/chatStorage";
@@ -467,15 +470,13 @@ useEffect(() => {
 
 useEffect(() => {
   let cancelled = false;
-  let running = false;
 
   const synchronize = async () => {
     if (!currentUserIdString || !selectedUserIdString) {
       return;
     }
 
-    if (cancelled || running) return;
-    running = true;
+    if (cancelled) return;
     setSyncing(true);
 
     try {
@@ -538,31 +539,38 @@ useEffect(() => {
         error
       );
     } finally {
-      running = false;
       if (!cancelled) {
         setSyncing(false);
       }
     }
   };
 
+  const recovery = createRecoveryQueue(synchronize);
   const onVisible = () => {
-    if (document.visibilityState === "visible") synchronize();
+    if (document.visibilityState === "visible") recovery.request();
   };
-  synchronize();
+  const onResume = () => {
+    reconnectSocket();
+    recovery.request();
+  };
+  recovery.request();
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onVisible);
-  window.addEventListener("online", synchronize);
+  window.addEventListener("online", onResume);
+  window.addEventListener("taskflow:android-resume", onResume);
   const unsubscribe = subscribeSocket(event => {
-    if (event.type === "connect" || event.type === "reconnect") synchronize();
+    if (event.type === "connect" || event.type === "reconnect") recovery.request();
   });
-  // Also recover missed socket events while the conversation is visible.
+  // Lightweight sequence reconciliation, not a history replay after migration.
   const timer = window.setInterval(onVisible, 60000);
   return () => {
     cancelled = true;
+    recovery.stop();
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onVisible);
     window.clearInterval(timer);
-    window.removeEventListener("online", synchronize);
+    window.removeEventListener("online", onResume);
+    window.removeEventListener("taskflow:android-resume", onResume);
     unsubscribe();
   };
 }, [
@@ -1581,7 +1589,7 @@ useEffect(() => {
 
       <main
         ref={historyRef}
-        onScroll={event => { if (event.currentTarget.scrollTop < 40 && !localExhaustedRef.current) loadOlder(); }}
+        onScroll={event => { if (event.currentTarget.scrollTop < 40 && hasOlder) loadOlder(); }}
         className="
           chat-messages
         "
