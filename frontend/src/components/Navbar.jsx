@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { chatEnabled, ChatIcon } from "@taskflow/chat";
 
 import {
   FaHome,
@@ -7,7 +8,6 @@ import {
   FaUser,
   FaPlus,
   FaStickyNote,
-  FaComments,
 } from "react-icons/fa";
 
 function Navbar({ onAddTask }) {
@@ -104,6 +104,7 @@ function Navbar({ onAddTask }) {
               CHAT
           ===================== */}
 
+          {chatEnabled && (
           <NavLink
             to="/chat"
             className={({ isActive }) =>
@@ -112,12 +113,13 @@ function Navbar({ onAddTask }) {
                 : "nav-item"
             }
           >
-            <FaComments />
+            <ChatIcon />
 
             <span className="nav-label">
               Chat
             </span>
           </NavLink>
+          )}
 
 
       {/* =====================

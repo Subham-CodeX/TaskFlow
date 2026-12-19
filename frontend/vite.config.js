@@ -1,14 +1,22 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  build: { outDir: mode === "android" ? "dist-android" : "dist" },
+  resolve: {
+    alias: {
+      "@taskflow/chat": fileURLToPath(new URL(`./src/platform/chat.${mode === "android" ? "android" : "web"}.jsx`, import.meta.url)),
+      "@taskflow/session": fileURLToPath(new URL(`./src/platform/session.${mode === "android" ? "android" : "web"}.js`, import.meta.url)),
+    },
+  },
 
   plugins: [
 
     react(),
 
-    VitePWA({
+    ...(mode === "android" ? [] : [VitePWA({
 
       registerType: "autoUpdate",
 
@@ -78,8 +86,8 @@ export default defineConfig({
 
       }
 
-    })
+    })])
 
   ]
 
-});
+}));

@@ -1,29 +1,5 @@
-import { Capacitor } from "@capacitor/core";
+import * as storage from "./androidSqliteStorage";
 
-import * as indexedDbStorage
-  from "./indexedDbStorage";
-
-import * as androidSqliteStorage
-  from "./androidSqliteStorage";
-
-// ============================================
-// PLATFORM
-// ============================================
-
-const isAndroid =
-  Capacitor.getPlatform() ===
-  "android";
-
-// ============================================
-// ACTIVE STORAGE
-// ============================================
-
-const storage =
-  isAndroid
-    ? androidSqliteStorage
-    : indexedDbStorage;
-
-// ============================================
 // PUBLIC API
 // ============================================
 

@@ -1,0 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+export { default as ChatPage } from "../pages/ChatPage";
+export const chatEnabled = Capacitor.getPlatform() === "android" && Capacitor.isNativePlatform();
+
+export { FaComments as ChatIcon } from "react-icons/fa";

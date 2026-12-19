@@ -1,7 +1,7 @@
 {
   "appId": "com.subham.taskflow",
   "appName": "TaskFlow",
-  "webDir": "dist",
+  "webDir": "dist-android",
   "server": {
     "androidScheme": "https"
   }

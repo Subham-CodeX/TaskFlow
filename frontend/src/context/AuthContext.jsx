@@ -10,7 +10,7 @@ import API from "../services/api";
 import {
   connectSocket,
   disconnectSocket,
-} from "../services/socket";
+} from "@taskflow/session";
 
 
 const AuthContext =

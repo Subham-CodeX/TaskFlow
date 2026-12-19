@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:android": "vite build --mode android",
+    "dev:android": "vite --mode android"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
