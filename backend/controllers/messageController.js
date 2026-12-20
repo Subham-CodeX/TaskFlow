@@ -5,15 +5,11 @@ const {
   getMessagesAfter,
   getSequenceChanges,
   saveMessage,
-  // markConversationRead,
 } = require("../services/messageService");
 
 const Connection =
   require("../models/Connection");
 
-// ============================================
-// HELPERS
-// ============================================
 
 const isValidObjectId = (id) => {
   return mongoose.Types.ObjectId.isValid(id);
@@ -66,20 +62,6 @@ const requireAcceptedConnection =
     return connection;
   };
 
-// ============================================
-// GET CHAT
-// ============================================
-//
-// GET /api/messages/:userId
-//
-// Normal history:
-//
-// /api/messages/USER_ID?limit=100
-//
-// Sync:
-//
-// /api/messages/USER_ID?after=DATE
-// ============================================
 
 exports.getMessages = async (
   req,
@@ -119,10 +101,6 @@ exports.getMessages = async (
       userId,
       otherUserId
     );
-
-    // ========================================
-    // SYNC MODE
-    // ========================================
 
     
   if (req.query.afterSequence !== undefined) {
@@ -166,10 +144,6 @@ exports.getMessages = async (
   }
 
 
-    // ========================================
-    // NORMAL HISTORY MODE
-    // ========================================
-
     const limit =
       req.query.limit ||
       100;
@@ -189,14 +163,6 @@ exports.getMessages = async (
         beforeId: req.query.beforeId || null,
       });
 
-    // ========================================
-    // MARK READ
-    // ========================================
-
-    // await markConversationRead({
-    //   userId,
-    //   otherUserId,
-    // });
 
     return res.status(200).json({
       success: true,
@@ -238,17 +204,6 @@ exports.getMessages = async (
   }
 };
 
-// ============================================
-// SEND MESSAGE THROUGH REST
-// ============================================
-//
-// Used mainly for:
-// - offline queue
-// - Socket.IO unavailable
-// - reconnect synchronization
-//
-// POST /api/messages/:userId
-// ============================================
 
 exports.createMessage = async (
   req,
@@ -265,6 +220,7 @@ exports.createMessage = async (
       text,
       message,
       clientMessageId,
+      replyTo = null,
     } = req.body;
 
     if (
@@ -307,6 +263,7 @@ exports.createMessage = async (
             : message,
 
         clientMessageId,
+        replyTo,
       });
 
     const io = req.app.get("chatIo");

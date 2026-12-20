@@ -1,9 +1,4 @@
-
 import api from "./api";
-
-// ============================================
-// GET CHAT HISTORY
-// ============================================
 
 export const getChatMessages = async (
   userId,
@@ -52,30 +47,47 @@ export const getChatMessages = async (
 };
 
 
-// ============================================
-// SEND MESSAGE THROUGH REST
-// ============================================
-
 export const sendMessageApi = async (
   userId,
   {
     text,
     clientMessageId,
+    replyTo = null,
   }
 ) => {
-  if (!userId || !text?.trim() || !clientMessageId) {
-    throw new Error("Invalid message payload");
+  if (
+    !userId ||
+    !text?.trim() ||
+    !clientMessageId
+  ) {
+    throw new Error(
+      "Invalid message payload"
+    );
   }
+
+  const payload = {
+    text: text.trim(),
+
+    clientMessageId,
+
+    replyTo: replyTo
+      ? {
+          messageId:
+            replyTo.messageId || null,
+
+          clientMessageId:
+            replyTo.clientMessageId || null,
+        }
+      : null,
+  };
 
   const response = await api.post(
     `/messages/${userId}`,
-    {
-      text: text.trim(),
-      clientMessageId,
-    }
+    payload
   );
 
-  const message = response.data?.message;
+  const message =
+    response.data?.message;
 
   if (!message) {
     throw new Error(
@@ -85,6 +97,7 @@ export const sendMessageApi = async (
 
   return message;
 };
+
 
 export const getSequenceChanges = async (userId, afterSequence, limit = 200) => {
   const {data} = await api.get(`/messages/${userId}`, {params:{afterSequence,limit}});

@@ -3,21 +3,42 @@ const mongoose = require("mongoose");
 
 const Message = require("../models/Message");
 const Counter = require("../models/ChatSyncCounter");
-const conversationKey = (a,b) => [String(a),String(b)].sort().join(":");
+
+const conversationKey = (a, b) =>
+  [String(a), String(b)].sort().join(":");
+
 const transaction = async (work) => {
   const session = await mongoose.startSession();
-  try { return await session.withTransaction(() => work(session)); }
-  finally { await session.endSession(); }
+
+  try {
+    return await session.withTransaction(
+      () => work(session)
+    );
+  } finally {
+    await session.endSession();
+  }
 };
-const nextSequence = async (a,b,session) => {
-  const counter = await Counter.findOneAndUpdate({ _id: conversationKey(a,b) }, { $inc: { value: 1 } }, { upsert: true, new: true, session, setDefaultsOnInsert: false });
+
+const nextSequence = async (a, b, session) => {
+  const counter = await Counter.findOneAndUpdate(
+    {
+      _id: conversationKey(a, b),
+    },
+    {
+      $inc: { value: 1 },
+    },
+    {
+      upsert: true,
+      new: true,
+      session,
+      setDefaultsOnInsert: false,
+    }
+  );
+
   return counter.value;
 };
-const User = require("../models/User");
 
-// ============================================
-// HELPERS
-// ============================================
+const User = require("../models/User");
 
 const generateMessageId = () => {
   return crypto.randomUUID();
@@ -27,9 +48,6 @@ const isValidObjectId = (id) => {
   return mongoose.Types.ObjectId.isValid(id);
 };
 
-// ============================================
-// FORMAT MESSAGE
-// ============================================
 
 const formatMessage = (message) => {
   if (!message) {
@@ -38,10 +56,14 @@ const formatMessage = (message) => {
 
   return {
     id: message._id?.toString(),
+
     syncSequence: message.syncSequence || null,
-    updatedAt: message.updatedAt || message.createdAt,
+
+    updatedAt:
+      message.updatedAt || message.createdAt,
 
     messageId: message.messageId,
+
     message_id: message.messageId,
 
     clientMessageId:
@@ -66,6 +88,25 @@ const formatMessage = (message) => {
 
     message: message.text,
 
+    replyTo: message.replyTo
+      ? {
+          messageId:
+            message.replyTo.messageId,
+
+          clientMessageId:
+            message.replyTo.clientMessageId || null,
+
+          senderId:
+            String(message.replyTo.senderId),
+
+          senderName:
+            message.replyTo.senderName || "User",
+
+          text:
+            message.replyTo.text,
+        }
+      : null,
+
     status: message.status,
 
     createdAt:
@@ -88,13 +129,8 @@ const formatMessage = (message) => {
   };
 };
 
-// ============================================
-// ENSURE USER EXISTS
-// ============================================
 
-const ensureUserExists = async (
-  userId
-) => {
+const ensureUserExists = async (userId) => {
   if (!isValidObjectId(userId)) {
     return null;
   }
@@ -104,9 +140,108 @@ const ensureUserExists = async (
     .lean();
 };
 
-// ============================================
-// SAVE MESSAGE
-// ============================================
+
+const resolveReplyReference = async ({
+  replyTo,
+  senderId,
+  receiverId,
+}) => {
+  if (replyTo == null) {
+    return null;
+  }
+
+  if (
+    typeof replyTo !== "object" ||
+    Array.isArray(replyTo)
+  ) {
+    throw new Error("Invalid reply reference");
+  }
+
+  const messageId =
+    typeof replyTo.messageId === "string"
+      ? replyTo.messageId.trim()
+      : "";
+
+  const clientMessageId =
+    typeof replyTo.clientMessageId === "string"
+      ? replyTo.clientMessageId.trim()
+      : "";
+
+  if (!messageId && !clientMessageId) {
+    throw new Error(
+      "Original message ID is required"
+    );
+  }
+
+  // Prefer the server-generated ID.
+
+  const identifier = messageId
+    ? { messageId }
+    : { clientMessageId };
+
+  // The original message must belong
+  // to this exact conversation.
+
+  const originalMessage =
+    await Message.findOne({
+      ...identifier,
+
+      $or: [
+        {
+          senderId,
+          receiverId,
+        },
+        {
+          senderId: receiverId,
+          receiverId: senderId,
+        },
+      ],
+    }).lean();
+
+  if (!originalMessage) {
+    throw new Error(
+      "Original reply message is unavailable"
+    );
+  }
+
+  if (
+    clientMessageId &&
+    originalMessage.clientMessageId !==
+      clientMessageId
+  ) {
+    throw new Error(
+      "Reply message identifiers do not match"
+    );
+  }
+
+  const originalSender =
+    await User.findById(
+      originalMessage.senderId
+    )
+      .select("name")
+      .lean();
+
+  // Never trust quoted text or sender
+  // information supplied by the client.
+
+  return {
+    messageId:
+      originalMessage.messageId,
+
+    clientMessageId:
+      originalMessage.clientMessageId,
+
+    senderId:
+      originalMessage.senderId,
+
+    senderName:
+      originalSender?.name || "User",
+
+    text:
+      originalMessage.text,
+  };
+};
+
 
 const saveMessage = async ({
   senderId,
@@ -114,6 +249,7 @@ const saveMessage = async ({
   message,
   text,
   clientMessageId,
+  replyTo = null,
 }) => {
   if (!isValidObjectId(senderId)) {
     throw new Error(
@@ -180,13 +316,11 @@ const saveMessage = async ({
       ? String(clientMessageId).trim()
       : crypto.randomUUID();
 
-  // ==========================================
-  // IDEMPOTENCY
-  // ==========================================
 
-  const existingMessage = await Message.findOne({
-  clientMessageId: finalClientMessageId,
-  });
+  const existingMessage =
+    await Message.findOne({
+      clientMessageId: finalClientMessageId,
+    });
 
   if (existingMessage) {
     const sameSender =
@@ -206,9 +340,13 @@ const saveMessage = async ({
     return formatMessage(existingMessage);
   }
 
-  // ==========================================
-  // CREATE
-  // ==========================================
+
+  const resolvedReply =
+    await resolveReplyReference({
+      replyTo,
+      senderId,
+      receiverId,
+    });
 
   const messageDocument =
     new Message({
@@ -224,53 +362,63 @@ const saveMessage = async ({
 
       text: messageText,
 
+      replyTo: resolvedReply,
+
       status: "sent",
     });
 
   try {
-    await transaction(async session => {
-      messageDocument.syncSequence = await nextSequence(senderId, receiverId, session);
-      // Construct a fresh document on each transaction retry.
-      await new Message(messageDocument.toObject()).save({ session });
+    await transaction(async (session) => {
+      messageDocument.syncSequence =
+        await nextSequence(
+          senderId,
+          receiverId,
+          session
+        );
+
+      // Construct a fresh document
+      // on each transaction retry.
+
+      await new Message(
+        messageDocument.toObject()
+      ).save({ session });
     });
   } catch (error) {
-      if (error?.code === 11000) {
-        const duplicate = await Message.findOne({
+    if (error?.code === 11000) {
+      const duplicate =
+        await Message.findOne({
           clientMessageId: finalClientMessageId,
         });
 
-        if (!duplicate) {
-          throw error;
-        }
-
-        const sameSender =
-          String(duplicate.senderId) ===
-          String(senderId);
-
-        const sameReceiver =
-          String(duplicate.receiverId) ===
-          String(receiverId);
-
-        if (!sameSender || !sameReceiver) {
-          throw new Error(
-            "Message ID conflict: ownership mismatch"
-          );
-        }
-
-        return formatMessage(duplicate);
+      if (!duplicate) {
+        throw error;
       }
 
-      throw error;
+      const sameSender =
+        String(duplicate.senderId) ===
+        String(senderId);
+
+      const sameReceiver =
+        String(duplicate.receiverId) ===
+        String(receiverId);
+
+      if (!sameSender || !sameReceiver) {
+        throw new Error(
+          "Message ID conflict: ownership mismatch"
+        );
+      }
+
+      return formatMessage(duplicate);
     }
+
+    throw error;
+  }
 
   return formatMessage(
     messageDocument
   );
 };
 
-// ============================================
-// GET CHAT HISTORY
-// ============================================
 
 const getChatHistory = async ({
   userId,
@@ -291,8 +439,7 @@ const getChatHistory = async ({
     );
   }
 
-  let safeLimit =
-    Number(limit);
+  let safeLimit = Number(limit);
 
   if (
     !Number.isInteger(safeLimit) ||
@@ -321,11 +468,46 @@ const getChatHistory = async ({
 
   if (before) {
     const date = new Date(before);
-    if (Number.isNaN(date.getTime())) throw new Error("Invalid history date");
+
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(
+        "Invalid history date"
+      );
+    }
+
     if (beforeId) {
-      if (typeof beforeId !== "string" || beforeId.length > 128) throw new Error("Invalid history ID");
-      query.$and = [{ $or: [{ createdAt: { $lt: date } }, { createdAt: date, messageId: { $lt: beforeId } }] }];
-    } else query.createdAt = { $lt: date };
+      if (
+        typeof beforeId !== "string" ||
+        beforeId.length > 128
+      ) {
+        throw new Error(
+          "Invalid history ID"
+        );
+      }
+
+      query.$and = [
+        {
+          $or: [
+            {
+              createdAt: {
+                $lt: date,
+              },
+            },
+            {
+              createdAt: date,
+
+              messageId: {
+                $lt: beforeId,
+              },
+            },
+          ],
+        },
+      ];
+    } else {
+      query.createdAt = {
+        $lt: date,
+      };
+    }
   }
 
   const messages =
@@ -344,15 +526,7 @@ const getChatHistory = async ({
   );
 };
 
-// ============================================
-// GET NEWER MESSAGES
-// ============================================
-//
-// Used by local synchronization.
-//
-// after = latest locally known server time.
-//
-// ============================================
+
 
 const getMessagesAfter = async ({
   userId,
@@ -366,7 +540,9 @@ const getMessagesAfter = async ({
     !isValidObjectId(userId) ||
     !isValidObjectId(otherUserId)
   ) {
-    throw new Error("Invalid user ID");
+    throw new Error(
+      "Invalid user ID"
+    );
   }
 
   let safeLimit = Number(limit);
@@ -378,7 +554,10 @@ const getMessagesAfter = async ({
     safeLimit = 200;
   }
 
-  safeLimit = Math.min(safeLimit, 500);
+  safeLimit = Math.min(
+    safeLimit,
+    500
+  );
 
   const conversationFilter = {
     $or: [
@@ -393,23 +572,37 @@ const getMessagesAfter = async ({
     ],
   };
 
-  const filters = [conversationFilter];
-  const timeField = changes ? "updatedAt" : "createdAt";
+  const filters = [
+    conversationFilter,
+  ];
 
-  // Compound cursor: createdAt + MongoDB _id.
+  const timeField = changes
+    ? "updatedAt"
+    : "createdAt";
+
+  // Compound cursor:
+  // createdAt + MongoDB _id.
+
   if (afterCreatedAt || afterId) {
     if (
       !afterCreatedAt ||
       !afterId ||
       !mongoose.Types.ObjectId.isValid(afterId)
     ) {
-      throw new Error("Invalid synchronization cursor");
+      throw new Error(
+        "Invalid synchronization cursor"
+      );
     }
 
-    const afterDate = new Date(afterCreatedAt);
+    const afterDate =
+      new Date(afterCreatedAt);
 
-    if (Number.isNaN(afterDate.getTime())) {
-      throw new Error("Invalid synchronization date");
+    if (
+      Number.isNaN(afterDate.getTime())
+    ) {
+      throw new Error(
+        "Invalid synchronization date"
+      );
     }
 
     filters.push({
@@ -421,33 +614,34 @@ const getMessagesAfter = async ({
         },
         {
           [timeField]: afterDate,
+
           _id: {
-            $gt: new mongoose.Types.ObjectId(afterId),
+            $gt:
+              new mongoose.Types.ObjectId(
+                afterId
+              ),
           },
         },
       ],
     });
   }
 
-  const messages = await Message.find({
-    $and: filters,
-  })
-    .sort({
-      [timeField]: 1,
-      _id: 1,
+  const messages =
+    await Message.find({
+      $and: filters,
     })
-    .limit(safeLimit)
-    .lean();
+      .sort({
+        [timeField]: 1,
+        _id: 1,
+      })
+      .limit(safeLimit)
+      .lean();
 
-  return messages.map(formatMessage);
+  return messages.map(
+    formatMessage
+  );
 };
 
-
-
-
-// ============================================
-// GET OFFLINE MESSAGES
-// ============================================
 
 const getOfflineMessages =
   async (userId) => {
@@ -476,49 +670,223 @@ const getOfflineMessages =
     );
   };
 
-// ============================================
-// MARK DELIVERED
-// ============================================
 
-// All receipt mutations allocate a sequence in the same transaction as the write.
-const updateReceipt = async (messageId, receiverId, status) => {
-  if (!messageId || !isValidObjectId(receiverId)) return null;
-  return transaction(async session => {
-    const doc = await Message.findOne({ messageId: String(messageId), receiverId }).session(session);
-    if (!doc) return null;
-    if (doc.status === "read" || (status === "delivered" && doc.status === "delivered")) return formatMessage(doc);
+const updateReceipt = async (
+  messageId,
+  receiverId,
+  status
+) => {
+  if (
+    !messageId ||
+    !isValidObjectId(receiverId)
+  ) {
+    return null;
+  }
+
+  return transaction(async (session) => {
+    const doc = await Message.findOne({
+      messageId: String(messageId),
+      receiverId,
+    }).session(session);
+
+    if (!doc) {
+      return null;
+    }
+
+    if (
+      doc.status === "read" ||
+      (
+        status === "delivered" &&
+        doc.status === "delivered"
+      )
+    ) {
+      return formatMessage(doc);
+    }
+
     const now = new Date();
+
     doc.status = status;
-    if (!doc.deliveredAt) doc.deliveredAt = now;
-    if (status === "read") doc.readAt = now;
-    doc.syncSequence = await nextSequence(doc.senderId, doc.receiverId, session);
+
+    if (!doc.deliveredAt) {
+      doc.deliveredAt = now;
+    }
+
+    if (status === "read") {
+      doc.readAt = now;
+    }
+
+    doc.syncSequence =
+      await nextSequence(
+        doc.senderId,
+        doc.receiverId,
+        session
+      );
+
     await doc.save({ session });
+
     return formatMessage(doc);
   });
 };
-const markDelivered = (messageId, receiverId) => updateReceipt(messageId, receiverId, "delivered");
-const markMessageRead = ({messageId,userId}) => updateReceipt(messageId,userId,"read");
-const markMessagesDelivered = async (ids, receiverId) => {
-  if (!Array.isArray(ids) || !isValidObjectId(receiverId)) return [];
-  const results = [];
-  for (const id of new Set(ids)) {
-    if (typeof id !== "string" || !id.trim()) continue;
-    const result = await markDelivered(id,receiverId);
-    if (result) results.push(result);
+
+
+const markDelivered = (
+  messageId,
+  receiverId
+) =>
+  updateReceipt(
+    messageId,
+    receiverId,
+    "delivered"
+  );
+
+
+const markMessageRead = ({
+  messageId,
+  userId,
+}) =>
+  updateReceipt(
+    messageId,
+    userId,
+    "read"
+  );
+
+
+const markMessagesDelivered = async (
+  ids,
+  receiverId
+) => {
+  if (
+    !Array.isArray(ids) ||
+    !isValidObjectId(receiverId)
+  ) {
+    return [];
   }
+
+  const results = [];
+
+  for (const id of new Set(ids)) {
+    if (
+      typeof id !== "string" ||
+      !id.trim()
+    ) {
+      continue;
+    }
+
+    const result =
+      await markDelivered(
+        id,
+        receiverId
+      );
+
+    if (result) {
+      results.push(result);
+    }
+  }
+
   return results;
 };
-const markConversationRead = async ({userId,otherUserId}) => {
-  if (!isValidObjectId(userId) || !isValidObjectId(otherUserId)) throw new Error("Invalid user ID");
-  const cursor = Message.find({senderId:otherUserId,receiverId:userId,status:{$in:["sent","delivered"]}}).select("messageId").lean().cursor();
-  for await (const doc of cursor) await markMessageRead({messageId:doc.messageId,userId});
+
+
+const markConversationRead = async ({
+  userId,
+  otherUserId,
+}) => {
+  if (
+    !isValidObjectId(userId) ||
+    !isValidObjectId(otherUserId)
+  ) {
+    throw new Error(
+      "Invalid user ID"
+    );
+  }
+
+  const cursor = Message.find({
+    senderId: otherUserId,
+
+    receiverId: userId,
+
+    status: {
+      $in: [
+        "sent",
+        "delivered",
+      ],
+    },
+  })
+    .select("messageId")
+    .lean()
+    .cursor();
+
+  for await (const doc of cursor) {
+    await markMessageRead({
+      messageId: doc.messageId,
+      userId,
+    });
+  }
+
   return true;
 };
-const getSequenceChanges = async ({userId,otherUserId,after,limit}) => {
-  if (!isValidObjectId(userId) || !isValidObjectId(otherUserId) || !Number.isSafeInteger(after) || after < 0) throw new Error("Invalid sequence cursor");
-  const size = Math.min(500,Math.max(1,Number.isSafeInteger(Number(limit)) ? Number(limit) : 200));
-  const docs = await Message.find({$or:[{senderId:userId,receiverId:otherUserId},{senderId:otherUserId,receiverId:userId}],syncSequence:{$gt:after}}).sort({syncSequence:1}).limit(size).read("primary").lean();
-  return {messages:docs.map(formatMessage),nextCursor:docs.at(-1)?.syncSequence ?? after,hasMore:docs.length===size};
+
+
+const getSequenceChanges = async ({
+  userId,
+  otherUserId,
+  after,
+  limit,
+}) => {
+  if (
+    !isValidObjectId(userId) ||
+    !isValidObjectId(otherUserId) ||
+    !Number.isSafeInteger(after) ||
+    after < 0
+  ) {
+    throw new Error(
+      "Invalid sequence cursor"
+    );
+  }
+
+  const size = Math.min(
+    500,
+    Math.max(
+      1,
+      Number.isSafeInteger(Number(limit))
+        ? Number(limit)
+        : 200
+    )
+  );
+
+  const docs = await Message.find({
+    $or: [
+      {
+        senderId: userId,
+        receiverId: otherUserId,
+      },
+      {
+        senderId: otherUserId,
+        receiverId: userId,
+      },
+    ],
+
+    syncSequence: {
+      $gt: after,
+    },
+  })
+    .sort({
+      syncSequence: 1,
+    })
+    .limit(size)
+    .read("primary")
+    .lean();
+
+  return {
+    messages:
+      docs.map(formatMessage),
+
+    nextCursor:
+      docs.at(-1)?.syncSequence ?? after,
+
+    hasMore:
+      docs.length === size,
+  };
 };
 
 module.exports = {

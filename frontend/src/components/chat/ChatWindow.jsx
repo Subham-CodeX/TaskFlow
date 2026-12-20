@@ -6,6 +6,11 @@ import {
   useState,
 } from "react";
 
+import { AnimatePresence } from "framer-motion";
+import SwipeableMessage from "./SwipeableMessage";
+import ReplyPreview from "./ReplyPreview";
+import QuotedMessage from "./QuotedMessage";
+
 import {
   FaArrowLeft,
   FaPaperPlane,
@@ -81,6 +86,8 @@ const normalizeMessage = (
       message?.text ??
       message?.message ??
       "",
+
+    replyTo: message?.replyTo ?? null,
 
     status:
       message?.status ||
@@ -163,6 +170,8 @@ const mergeMessages = (current, incoming) => {
 
       status,
 
+      replyTo: message.replyTo ?? existing.replyTo ?? null,
+
       createdAt:
         (message.messageId ? message.createdAt : existing.createdAt) || message.createdAt,
 
@@ -199,6 +208,11 @@ export default function ChatWindow({
     setInput,
   ] =
     useState("");
+
+  const [replyTo, setReplyTo] = useState(null);
+  const [highlightedMessage, setHighlightedMessage] = useState(null);
+  const highlightTimerRef = useRef(null);
+  const messageElementsRef = useRef(new Map());
 
   const [
     loading,
@@ -266,6 +280,13 @@ export default function ChatWindow({
     String(
       selectedUserId || ""
     );
+
+  useEffect(() => {
+    setReplyTo(null);
+    setHighlightedMessage(null);
+    clearTimeout(highlightTimerRef.current);
+    return () => clearTimeout(highlightTimerRef.current);
+  }, [currentUserIdString, selectedUserIdString]);
 
   const selectedName =
     selectedUser?.name ||
@@ -713,6 +734,40 @@ useEffect(() => {
   }, [messages, scrollToBottom]);
 
 
+  const handleReply = (rawMessage) => {
+    const message = normalizeMessage(rawMessage);
+    if (!message.messageId && !message.clientMessageId) return;
+    const isMe = message.senderId === currentUserIdString;
+    setReplyTo({
+      messageId: message.messageId || null,
+      clientMessageId: message.clientMessageId || null,
+      senderId: message.senderId,
+      senderName: isMe ? "You" : selectedUser?.name || selectedUser?.email || "User",
+      text: message.text,
+    });
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const handleQuotedMessageClick = (reference) => {
+    if (!reference) return;
+    const originalMessage = visibleMessagesRef.current.find(
+      (message) =>
+        (reference.messageId && message.messageId === reference.messageId) ||
+        (reference.clientMessageId && message.clientMessageId === reference.clientMessageId)
+    );
+    if (!originalMessage) {
+      console.info("[ChatWindow] Load older messages to locate reply");
+      return;
+    }
+    const key = getMessageKey(originalMessage);
+    const element = messageElementsRef.current.get(key);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMessage(key);
+    clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setHighlightedMessage(null), 1800);
+  };
+
   const sendMessage =
     async () => {
 
@@ -753,6 +808,7 @@ useEffect(() => {
               selectedUserIdString,
 
             text,
+            replyTo: replyTo ? { ...replyTo } : null,
           });
 
 
@@ -781,6 +837,7 @@ useEffect(() => {
 
 
       setInput("");
+      setReplyTo(null);
 
       setSending(true);
 
@@ -1042,37 +1099,36 @@ useEffect(() => {
 
               return (
 
-                <div
-                  key={
-                    getMessageKey(
-                      message
-                    )
-                  }
-                  className={
-                    isMe
-                      ? "chat-message-row sent"
-                      : "chat-message-row received"
-                  }
+                <SwipeableMessage
+                  key={getMessageKey(message)}
+                  onReply={() => handleReply(message)}
                 >
-
                   <div
-                    className={
-                      isMe
-                        ? "chat-message-bubble sent"
-                        : "chat-message-bubble received"
-                    }
+                    ref={(element) => {
+                      const key = getMessageKey(message);
+                      if (element) messageElementsRef.current.set(key, element);
+                      else messageElementsRef.current.delete(key);
+                    }}
+                    className={`chat-message-row ${isMe ? "sent" : "received"}`}
                   >
-
                     <div
-                      className="
-                        chat-message-text
-                      "
+                      className={`chat-message-bubble ${isMe ? "sent" : "received"}`}
+                      style={highlightedMessage === getMessageKey(message) ? {
+                        outline: "2px solid #10b981",
+                        boxShadow: "0 0 12px rgba(16,185,129,0.35)",
+                      } : undefined}
                     >
-                      {
-                        message.text
-                      }
-                    </div>
-
+                      {message.replyTo && (
+                        <QuotedMessage
+                          replyTo={{
+                            ...message.replyTo,
+                            senderName: String(message.replyTo.senderId) === currentUserIdString
+                              ? "You" : message.replyTo.senderName,
+                          }}
+                          onClick={handleQuotedMessageClick}
+                        />
+                      )}
+                      <div className="chat-message-text">{message.text}</div>
 
                     <div
                       className="
@@ -1123,7 +1179,8 @@ useEffect(() => {
 
                   </div>
 
-                </div>
+                  </div>
+                </SwipeableMessage>
 
               );
 
@@ -1143,6 +1200,16 @@ useEffect(() => {
         />
 
       </main>
+
+      <AnimatePresence initial={false}>
+        {replyTo && (
+          <ReplyPreview
+            key="reply-preview"
+            replyTo={replyTo}
+            onCancel={() => setReplyTo(null)}
+          />
+        )}
+      </AnimatePresence>
 
 
       <footer

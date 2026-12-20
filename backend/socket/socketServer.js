@@ -1,4 +1,3 @@
-
 const jwt = require("jsonwebtoken");
 
 const User = require("../models/User");
@@ -13,16 +12,7 @@ const {
 } = require("../services/messageService");
 
 
-// ==========================================
-// CONFIGURATION
-// ==========================================
-
 const DELIVERY_ACK_TIMEOUT = 10000;
-
-
-// ==========================================
-// HELPER: SEND SOCKET ACKNOWLEDGEMENT
-// ==========================================
 
 const sendCallback = (callback, response) => {
   if (typeof callback === "function") {
@@ -31,15 +21,8 @@ const sendCallback = (callback, response) => {
 };
 
 
-// ==========================================
-// INITIALIZE SOCKET SERVER
-// ==========================================
-
 module.exports = (io) => {
 
-  // ========================================
-  // SOCKET AUTHENTICATION
-  // ========================================
 
   io.use(async (socket, next) => {
 
@@ -91,10 +74,6 @@ module.exports = (io) => {
   });
 
 
-  // ========================================
-  // SOCKET CONNECTION
-  // ========================================
-
   io.on("connection", async (socket) => {
 
     const userId = socket.user.id;
@@ -106,20 +85,12 @@ module.exports = (io) => {
     );
 
 
-    // ======================================
-    // JOIN PERSONAL USER ROOM
-    // ======================================
-
     socket.join(userRoom);
 
     console.log(
       `👤 User joined room: ${userRoom}`
     );
 
-    
-  // ==========================================
-  // REQUEST OFFLINE MESSAGES
-  // ==========================================
 
   socket.on(
     "request_offline_messages",
@@ -194,19 +165,12 @@ module.exports = (io) => {
     }
   );
 
-    // ======================================
-    // SEND MESSAGE
-    // ======================================
 
     socket.on(
       "send_message",
       async (payload, callback) => {
 
         try {
-
-          // --------------------------------
-          // VALIDATE PAYLOAD
-          // --------------------------------
 
           if (
             !payload ||
@@ -220,32 +184,18 @@ module.exports = (io) => {
 
           }
 
-
-          // --------------------------------
-          // EXTRACT PAYLOAD
-          // --------------------------------
-
           const {
             receiverId,
             message,
             text,
             clientMessageId,
             conversationId,
+            replyTo = null,
           } = payload;
-
-
-          // --------------------------------
-          // NORMALIZE MESSAGE
-          // --------------------------------
 
           const messageText = String(
             message ?? text ?? ""
           ).trim();
-
-
-          // --------------------------------
-          // VALIDATE RECEIVER
-          // --------------------------------
 
           if (!receiverId) {
 
@@ -256,11 +206,6 @@ module.exports = (io) => {
 
           }
 
-
-          // --------------------------------
-          // VALIDATE MESSAGE
-          // --------------------------------
-
           if (!messageText) {
 
             return sendCallback(callback, {
@@ -269,11 +214,6 @@ module.exports = (io) => {
             });
 
           }
-
-
-          // --------------------------------
-          // VALIDATE CLIENT MESSAGE ID
-          // --------------------------------
 
           if (!clientMessageId) {
 
@@ -296,11 +236,6 @@ module.exports = (io) => {
 
           }
 
-
-          // --------------------------------
-          // PREVENT SELF MESSAGING
-          // --------------------------------
-
           if (
             String(receiverId) === String(userId)
           ) {
@@ -312,10 +247,6 @@ module.exports = (io) => {
 
           }
 
-
-          // =================================
-          // CHECK CONNECTION
-          // =================================
 
           const connection = await Connection.findOne({
 
@@ -332,11 +263,6 @@ module.exports = (io) => {
 
           });
 
-
-          // --------------------------------
-          // NO CONNECTION
-          // --------------------------------
-
           if (!connection) {
 
             return sendCallback(callback, {
@@ -345,11 +271,6 @@ module.exports = (io) => {
             });
 
           }
-
-
-          // --------------------------------
-          // BLOCKED CONNECTION
-          // --------------------------------
 
           if (connection.status === "blocked") {
 
@@ -360,11 +281,6 @@ module.exports = (io) => {
 
           }
 
-
-          // --------------------------------
-          // ACCEPTED CONNECTION REQUIRED
-          // --------------------------------
-
           if (connection.status !== "accepted") {
 
             return sendCallback(callback, {
@@ -374,10 +290,6 @@ module.exports = (io) => {
 
           }
 
-
-          // =================================
-          // SAVE MESSAGE TO MONGODB
-          // =================================
 
           const savedMessage = await saveMessage({
 
@@ -392,6 +304,8 @@ module.exports = (io) => {
             clientMessageId:
               normalizedClientMessageId,
 
+            replyTo,
+
             conversationId:
               conversationId || null,
 
@@ -403,11 +317,6 @@ module.exports = (io) => {
 
           });
 
-
-          // --------------------------------
-          // SAFETY CHECK
-          // --------------------------------
-
           if (!savedMessage) {
 
             return sendCallback(callback, {
@@ -417,10 +326,6 @@ module.exports = (io) => {
 
           }
 
-
-          // =================================
-          // GET MESSAGE ID
-          // =================================
 
           const savedMessageId =
             savedMessage.messageId ||
@@ -437,10 +342,6 @@ module.exports = (io) => {
           );
 
 
-          // =================================
-          // CHECK RECEIVER ONLINE
-          // =================================
-
           const receiverSockets = await io
             .in(`user:${receiverId}`)
             .fetchSockets();
@@ -449,26 +350,12 @@ module.exports = (io) => {
             receiverSockets.length > 0;
 
 
-          // ==========================================
-          // REAL-TIME DELIVERY
-          // MARK DELIVERED ONLY AFTER ACK
-          // ==========================================
-
           if (receiverOnline) {
 
             console.log(
               `📡 Receiver online: ${receiverId}`
             );
 
-            // Keep initial status as SENT.
-            // Do not mark delivered before ACK.
-
-            // Preserve authoritative status on idempotent retries.
-
-
-            // --------------------------------------
-            // SEND MESSAGE TO ALL RECEIVER DEVICES
-            // --------------------------------------
 
             io.to(`user:${receiverId}`)
               .timeout(DELIVERY_ACK_TIMEOUT)
@@ -478,10 +365,6 @@ module.exports = (io) => {
                 async (error, acknowledgements) => {
 
                   try {
-
-                    // --------------------------------
-                    // CHECK ACKNOWLEDGEMENT
-                    // --------------------------------
 
                     if (error) {
 
@@ -498,10 +381,6 @@ module.exports = (io) => {
                       : [acknowledgements];
 
 
-                    // --------------------------------
-                    // AT LEAST ONE DEVICE MUST CONFIRM
-                    // --------------------------------
-
                     const confirmed = responses.some(
                       (ack) => ack?.success === true && ack.messageId === savedMessageId
                     );
@@ -516,10 +395,6 @@ module.exports = (io) => {
                     }
 
 
-                    // --------------------------------
-                    // UPDATE DATABASE DELIVERY STATUS
-                    // --------------------------------
-
                     const deliveredMessage =
                       await markDelivered(savedMessageId, receiverId);
 
@@ -532,10 +407,6 @@ module.exports = (io) => {
                       return;
                     }
 
-
-                    // --------------------------------
-                    // NOTIFY SENDER
-                    // --------------------------------
 
                     io.to(`user:${userId}`).emit(
                       "message_delivered",
@@ -560,10 +431,6 @@ module.exports = (io) => {
 
           } else {
 
-            // --------------------------------------
-            // RECEIVER OFFLINE
-            // --------------------------------------
-
             console.log(
               `📴 Receiver offline: ${receiverId}`
             );
@@ -575,20 +442,11 @@ module.exports = (io) => {
 
           }
 
-
-          // =================================
-          // NOTIFY SENDER
-          // =================================
-
           io.to(`user:${userId}`).emit(
             "message_sent",
             savedMessage
           );
 
-
-          // =================================
-          // SEND ACKNOWLEDGEMENT TO SENDER
-          // =================================
 
           sendCallback(callback, {
             success: true,
@@ -613,11 +471,6 @@ module.exports = (io) => {
 
       }
     );
-
-
-    // ======================================
-    // MARK MESSAGE AS READ
-    // ======================================
 
     socket.on(
       "mark_message_read",
@@ -661,19 +514,11 @@ module.exports = (io) => {
           }
 
 
-          // --------------------------------
-          // NOTIFY SENDER
-          // --------------------------------
-
           io.to(`user:${readMessage.senderId}`).emit(
             "message_read",
             readMessage
           );
 
-
-          // --------------------------------
-          // ACKNOWLEDGEMENT
-          // --------------------------------
 
           sendCallback(callback, {
             success: true,
@@ -697,10 +542,6 @@ module.exports = (io) => {
       }
     );
 
-
-    // ======================================
-    // TYPING START
-    // ======================================
 
     socket.on(
       "typing_start",
@@ -726,10 +567,6 @@ module.exports = (io) => {
     );
 
 
-    // ======================================
-    // TYPING STOP
-    // ======================================
-
     socket.on(
       "typing_stop",
       (payload) => {
@@ -753,10 +590,6 @@ module.exports = (io) => {
       }
     );
 
-
-    // ======================================
-    // DISCONNECT
-    // ======================================
 
     socket.on(
       "disconnect",

@@ -32,11 +32,13 @@ export const createLocalMessage = async ({
   ownerId,
   receiverId,
   text,
+  replyTo = null,
 }) => {
   const clientMessageId =
     generateClientMessageId();
 
-  const now = new Date().toISOString();
+  const now =
+    new Date().toISOString();
 
   const localMessage = {
     messageId: null,
@@ -48,6 +50,8 @@ export const createLocalMessage = async ({
     receiverId: String(receiverId),
 
     text: String(text).trim(),
+
+    replyTo,
 
     status: "pending",
 
@@ -317,6 +321,41 @@ const sendPendingMessage = async (
 
     assertSyncSession(sessionToken);
 
+
+// A reply may depend on an original message
+// that has not reached the server yet.
+
+if (
+  localMessage.replyTo &&
+  !localMessage.replyTo.messageId &&
+  localMessage.replyTo.clientMessageId
+) {
+  const originalMessage =
+    await ChatStorage.findByClientMessageId(
+      ownerId,
+      localMessage.replyTo.clientMessageId
+    );
+
+  assertSyncSession(sessionToken);
+
+  if (!originalMessage?.messageId) {
+    // Keep the reply pending.
+    // Retry during the next recovery cycle.
+    return null;
+  }
+
+  localMessage = {
+    ...localMessage,
+
+    replyTo: {
+      ...localMessage.replyTo,
+
+      messageId:
+        originalMessage.messageId,
+    },
+  };
+}
+
     console.log(
       "📤 Syncing pending message:",
       localMessage.clientMessageId
@@ -330,6 +369,9 @@ const sendPendingMessage = async (
 
           clientMessageId:
             localMessage.clientMessageId,
+          
+          replyTo:
+            localMessage.replyTo || null,
         }
       );
 

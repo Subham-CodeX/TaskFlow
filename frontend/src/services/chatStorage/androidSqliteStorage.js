@@ -5,11 +5,6 @@ import {
 
 import { Capacitor } from "@capacitor/core";
 
-
-// ============================================
-// SQLITE
-// ============================================
-
 const crypto =
   globalThis.crypto;
 
@@ -25,10 +20,6 @@ const DB_VERSION = 1;
 
 let db = null;
 let initialization = null;
-
-// ============================================
-// INITIALIZE DATABASE
-// ============================================
 
 const openDatabase =
   async () => {
@@ -93,6 +84,8 @@ const openDatabase =
 
         text TEXT NOT NULL,
 
+        reply_to TEXT,
+
         status TEXT NOT NULL DEFAULT 'pending',
 
         created_at TEXT NOT NULL,
@@ -106,6 +99,29 @@ const openDatabase =
         UNIQUE(owner_id, client_message_id)
       );
     `);
+
+
+const messageColumns =
+  await db.query(
+    "PRAGMA table_info(messages);"
+  );
+
+const hasReplyColumn =
+  (messageColumns.values || []).some(
+    (column) =>
+      column.name === "reply_to"
+  );
+
+if (!hasReplyColumn) {
+  await db.execute(`
+    ALTER TABLE messages
+    ADD COLUMN reply_to TEXT;
+  `);
+
+  console.info(
+    "[SQLite] Reply migration completed"
+  );
+}
 
     await db.execute(`
       CREATE INDEX IF NOT EXISTS
@@ -149,6 +165,7 @@ const openDatabase =
     return db;
   };
 
+
 const initializeDatabase = () => {
   if (!initialization) {
     initialization = openDatabase().catch(error => {
@@ -160,9 +177,6 @@ const initializeDatabase = () => {
   return initialization;
 };
 
-// ============================================
-// CONVERSATION KEY
-// ============================================
 
 const createConversationKey =
   (
@@ -177,9 +191,6 @@ const createConversationKey =
     return `${ids[0]}:${ids[1]}`;
   };
 
-// ============================================
-// NORMALIZE
-// ============================================
 
 const normalizeMessage = (message, ownerId) => {
   const senderId = String(
@@ -203,7 +214,6 @@ const normalizeMessage = (message, ownerId) => {
   const clientMessageId =
     message.clientMessageId ??
     message.client_message_id ??
-    message.clientMessageId ??
     null;
 
   // Never generate a new random ID for server history.
@@ -249,6 +259,8 @@ const normalizeMessage = (message, ownerId) => {
 
     text,
 
+    replyTo: message.replyTo ?? null,
+
     status: message.status || "sent",
 
     createdAt,
@@ -267,9 +279,6 @@ const normalizeMessage = (message, ownerId) => {
   };
 };
 
-// ============================================
-// SAVE MESSAGE
-// ============================================
 
 let writeTail = Promise.resolve();
 const runWrite = (database, ...args) => {
@@ -294,6 +303,7 @@ const saveMessage =
 
     await runWrite(database,
       `
+
       INSERT INTO messages (
         local_key,
         owner_id,
@@ -302,6 +312,7 @@ const saveMessage =
         sender_id,
         receiver_id,
         text,
+        reply_to,
         status,
         created_at,
         delivered_at,
@@ -309,20 +320,10 @@ const saveMessage =
         conversation_key
       )
       VALUES (
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?,
-        ?
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?
       )
-      
+
       ON CONFLICT(local_key)
       DO UPDATE SET
         message_id = COALESCE(
@@ -333,6 +334,11 @@ const saveMessage =
         client_message_id = excluded.client_message_id,
 
         text = excluded.text,
+
+        reply_to = COALESCE(
+          excluded.reply_to,
+          messages.reply_to
+        ),
 
         status = CASE
           WHEN messages.status = 'read'
@@ -377,6 +383,9 @@ const saveMessage =
         normalized.senderId,
         normalized.receiverId,
         normalized.text,
+        normalized.replyTo
+          ? JSON.stringify(normalized.replyTo)
+          : null,
         normalized.status,
         normalized.createdAt,
         normalized.deliveredAt,
@@ -388,9 +397,6 @@ const saveMessage =
     return normalized;
   };
 
-// ============================================
-// SAVE MANY
-// ============================================
 
 const saveMessages = async (ownerId, messages) => {
   const results = [];
@@ -400,9 +406,6 @@ const saveMessages = async (ownerId, messages) => {
   return results;
 };
 
-// ============================================
-// GET CONVERSATION
-// ============================================
 
 const getMessagePage = async (ownerId, otherUserId, { before = null, limit = 50 } = {}) => {
   const database = await initializeDatabase();
@@ -442,6 +445,7 @@ const getMessages =
           sender_id,
           receiver_id,
           text,
+          reply_to,
           status,
           created_at,
           delivered_at,
@@ -465,9 +469,6 @@ const getMessages =
     );
   };
 
-// ============================================
-// GET PENDING
-// ============================================
 
 const getPendingMessages =
   async (
@@ -487,6 +488,7 @@ const getPendingMessages =
           sender_id,
           receiver_id,
           text,
+          reply_to,
           status,
           created_at,
           delivered_at,
@@ -511,9 +513,6 @@ const getPendingMessages =
     );
   };
 
-// ============================================
-// FIND CLIENT ID
-// ============================================
 
 const findByClientMessageId =
   async (
@@ -550,9 +549,6 @@ const findByClientMessageId =
     );
   };
 
-// ============================================
-// FIND MESSAGE ID
-// ============================================
 
 const findByMessageId =
   async (
@@ -589,9 +585,6 @@ const findByMessageId =
     );
   };
 
-// ============================================
-// UPDATE MESSAGE
-// ============================================
 
 const updateMessage =
   async (
@@ -604,9 +597,6 @@ const updateMessage =
     );
   };
 
-// ============================================
-// SYNC CURSOR
-// ============================================
 
 const getLastSync =
   async (
@@ -645,9 +635,6 @@ const getLastSync =
     );
   };
 
-// ============================================
-// SET SYNC CURSOR
-// ============================================
 
 const setLastSync =
   async (
@@ -679,9 +666,6 @@ const setLastSync =
     );
   };
 
-// ============================================
-// CLEAR USER
-// ============================================
 
 const clearUser =
   async (
@@ -711,9 +695,35 @@ const clearUser =
     );
   };
 
-// ============================================
-// MAP SQLITE ROW
-// ============================================
+
+const parseReplyTo = (value) => {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsed =
+      typeof value === "string"
+        ? JSON.parse(value)
+        : value;
+
+    return (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed)
+    )
+      ? parsed
+      : null;
+
+  } catch (error) {
+    console.warn(
+      "[SQLite] Invalid reply metadata"
+    );
+
+    return null;
+  }
+};
+
 
 const mapRow =
   (row) => ({
@@ -737,6 +747,9 @@ const mapRow =
 
     text:
       row.text,
+    
+    replyTo:
+      parseReplyTo(row.reply_to),
 
     status:
       row.status,
