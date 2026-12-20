@@ -24,7 +24,6 @@ import {
 } from "../../services/chatSync";
 
 import {
-  sendMessageApi,
   getChatMessages,
 } from "../../services/messageApi";
 
@@ -33,10 +32,11 @@ import { createRecoveryQueue } from "../../services/chatRecovery";
 import ChatStorage from
   "../../services/chatStorage/chatStorage";
 
+import {
+  subscribeChatUpdates,
+  requestChatRecovery,
+} from "../../services/chatSyncManager";
 
-// ============================================
-// NORMALIZE MESSAGE
-// ============================================
 
 const normalizeMessage = (
   message
@@ -104,10 +104,6 @@ const normalizeMessage = (
 };
 
 
-// ============================================
-// MESSAGE KEY
-// ============================================
-
 const getMessageKey = (message) => {
   const clientId =
     message?.clientMessageId ??
@@ -124,11 +120,6 @@ const getMessageKey = (message) => {
       ? `server:${serverId}`
       : null;
 };
-
-
-// ============================================
-// MERGE MESSAGES
-// ============================================
 
 
 const statusPriority = {
@@ -191,20 +182,11 @@ const mergeMessages = (current, incoming) => {
 };
 
 
-
-// ============================================
-// COMPONENT
-// ============================================
-
 export default function ChatWindow({
   user,
   selectedUser,
   onBack,
 }) {
-
-  // ==========================================
-  // STATE
-  // ==========================================
 
   const [
     messages,
@@ -244,11 +226,6 @@ export default function ChatWindow({
       isSocketConnected()
     );
 
-
-  // ==========================================
-  // REFS
-  // ==========================================
-
   const visibleMessagesRef = useRef([]);
   const historyRef = useRef(null);
   const pageRef = useRef(null);
@@ -271,10 +248,6 @@ export default function ChatWindow({
     useRef(new Set());
 
 
-  // ==========================================
-  // USER IDS
-  // ==========================================
-
   const currentUserId =
     user?._id ||
     user?.id;
@@ -294,11 +267,6 @@ export default function ChatWindow({
       selectedUserId || ""
     );
 
-
-  // ==========================================
-  // SELECTED USER DISPLAY
-  // ==========================================
-
   const selectedName =
     selectedUser?.name ||
     selectedUser?.email ||
@@ -310,10 +278,6 @@ export default function ChatWindow({
       .charAt(0)
       .toUpperCase();
 
-
-  // ==========================================
-  // SCROLL TO BOTTOM
-  // ==========================================
 
   const scrollToBottom =
     useCallback(
@@ -338,10 +302,6 @@ export default function ChatWindow({
       []
     );
 
-
-  // ==========================================
-  // SOCKET CONNECTION STATE
-  // ==========================================
 
   useEffect(
     () => {
@@ -390,11 +350,6 @@ export default function ChatWindow({
     },
     []
   );
-
-
-  // ==========================================
-  // LOAD LOCAL CHAT
-  // ==========================================
 
 
 useEffect(() => {
@@ -463,10 +418,6 @@ useEffect(() => {
   selectedUserIdString,
 ]);
 
-
-// ==========================================
-// SERVER SYNC — WEBSITE / ANDROID
-// ==========================================
 
 useEffect(() => {
   let cancelled = false;
@@ -579,284 +530,70 @@ useEffect(() => {
 ]);
 
 
-// ==========================================
-// RECEIVE MESSAGE — SAVE ALL CONVERSATIONS
-// ==========================================
-
-useEffect(() => {
-  const socket = getSocket();
-
-  if (!socket || !currentUserIdString) return;
-
-  const handleReceive = async (incoming, acknowledge) => {
-    const normalized = normalizeMessage(incoming);
-
-    // Only accept messages addressed to this logged-in user.
-    if (normalized.receiverId !== currentUserIdString) {
-      return;
-    }
-
-    try {
-      // IMPORTANT: Save every incoming message, even if its
-      // conversation is not currently open.
-      await ChatStorage.saveMessage(
-        currentUserIdString,
-        normalized
-      );
-
-      // Acknowledge only after local persistence succeeds.
-      acknowledge?.({
-        success: true,
-        messageId: normalized.messageId,
-      });
-
-      // Update the visible chat only if this is the open conversation.
-      if (normalized.senderId === selectedUserIdString) {
-        setMessages((previous) =>
-          mergeMessages(previous, [normalized])
-        );
-
-        if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
-      }
-    } catch (error) {
-      console.error("❌ Failed to persist received message:", error);
-
-      // Do not acknowledge a message that could not be saved.
-      acknowledge?.({
-        success: false,
-        messageId: normalized.messageId,
-      });
-    }
-  };
-
-  socket.on("receive_message", handleReceive);
-
-  return () => {
-    socket.off("receive_message", handleReceive);
-  };
-}, [
-  currentUserIdString,
-  selectedUserIdString,
-  scrollToBottom,
-]);
-
-
-  // ==========================================
-  // MESSAGE SENT EVENT
-  // ==========================================
-
-  useEffect(
-    () => {
-
-      const socket =
-        getSocket();
-
-
-      if (
-        !socket ||
-        !currentUserId ||
-        !selectedUserId
-      ) {
-
-        return;
-
-      }
-
-
-      const handleSent =
-        async (
-          serverMessage
-        ) => {
-
-          const normalized =
-            normalizeMessage(
-              serverMessage
-            );
-
-
-          const isCurrentConversation =
-            (
-              normalized.senderId ===
-                currentUserIdString &&
-              normalized.receiverId ===
-                selectedUserIdString
-            ) ||
-            (
-              normalized.senderId ===
-                selectedUserIdString &&
-              normalized.receiverId ===
-                currentUserIdString
-            );
-
-
-          if (
-            !isCurrentConversation
-          ) {
-
-            return;
-
-          }
-
-
-          try {
-
-            await ChatStorage.saveMessage(
-              currentUserIdString,
-              normalized
-            );
-
-          } catch (
-            error
-          ) {
-
-            console.error(
-              "❌ Failed to save sent message:",
-              error
-            );
-
-          }
-
-
-          setMessages(
-            (
-              previous
-            ) =>
-              mergeMessages(
-                previous,
-                [normalized]
-              )
-          );
-
-
-          setSending(false);
-
-          if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
-
-        };
-
-
-      socket.on(
-        "message_sent",
-        handleSent
-      );
-
-
-      return () => {
-
-        socket.off(
-          "message_sent",
-          handleSent
-        );
-
-      };
-
-    },
-    [
-      currentUserId,
-      selectedUserId,
-      currentUserIdString,
-      selectedUserIdString,
-      scrollToBottom,
-    ]
-  );
-
-  // ==========================================
-// MESSAGE DELIVERED EVENT
-// ==========================================
-
-useEffect(() => {
-  const socket = getSocket();
-
-  if (!socket || !currentUserIdString) return;
-
-  const handleDelivered = async (rawMessage) => {
-  const normalized = normalizeMessage(rawMessage);
-
-  if (
-    normalized.senderId !== currentUserIdString ||
-    normalized.receiverId !== selectedUserIdString ||
-    normalized.status !== "delivered"
-  ) {
-    return;
-  }
-
-  try {
-    await ChatStorage.saveMessage(
-      currentUserIdString,
-      normalized
-    );
-
-    setMessages((previous) =>
-      mergeMessages(previous, [normalized])
-    );
-  } catch (error) {
-    console.error(
-      "Delivery status update failed:",
-      error
-    );
-  }
-};
-
-  socket.on("message_delivered", handleDelivered);
-
-  return () => {
-    socket.off("message_delivered", handleDelivered);
-  };
-}, [currentUserIdString,
-  selectedUserIdString,]);
-
-
-  // ==========================================
-  // MESSAGE READ RECEIPT EVENT
-  // ==========================================
-
   useEffect(() => {
-    const socket = getSocket();
+    if (!currentUserIdString || !selectedUserIdString) return;
 
-    if (!socket || !currentUserIdString || !selectedUserIdString) {
-      return;
-    }
+    let cancelled = false;
 
-    const handleMessageRead = async (rawMessage) => {
-      const normalized = normalizeMessage(rawMessage);
-
-      // A receipt only affects our outgoing message in this conversation.
+    const unsubscribe = subscribeChatUpdates(async (event) => {
       if (
-        normalized.senderId !== currentUserIdString ||
-        normalized.receiverId !== selectedUserIdString ||
-        normalized.status !== "read"
-      ) {
-        return;
-      }
+        cancelled ||
+        event.ownerId !== currentUserIdString ||
+        event.otherUserId !== selectedUserIdString
+      ) return;
 
       try {
-        await ChatStorage.saveMessage(
-          currentUserIdString,
-          normalized
-        );
+        if (event.type === "message") {
+          setMessages(previous => mergeMessages(previous, event.messages || []));
+          const history = historyRef.current;
+          if (history && history.scrollHeight - history.scrollTop - history.clientHeight < 180) {
+            scrollToBottom();
+          }
+          return;
+        }
+
+        if (event.type === "conversation-synced") {
+          const page = await ChatStorage.getMessagePage(
+            currentUserIdString,
+            selectedUserIdString
+          );
+          if (cancelled) return;
+
+          const localMessages = page.messages;
+          const visible = visibleMessagesRef.current;
+          const keys = new Set(visible.map(getMessageKey));
+          const overlap = localMessages.some(message => keys.has(getMessageKey(message)));
+
+          if (!pageRef.current || (!overlap && localMessages.length)) {
+            pageRef.current = page.before;
+            localExhaustedRef.current = !page.hasMore;
+            remoteBeforeRef.current = null;
+            remoteExhaustedRef.current = false;
+            setHasOlder(page.hasMore || !remoteExhaustedRef.current);
+            setMessages(previous => mergeMessages(
+              localMessages,
+              previous.filter(message => !message.messageId)
+            ));
+          } else {
+            setMessages(previous => {
+              const existing = new Set(previous.map(getMessageKey));
+              const relevantChanges = (event.messages || []).filter(
+                message => existing.has(getMessageKey(message))
+              );
+              return mergeMessages(previous, [...localMessages, ...relevantChanges]);
+            });
+          }
+        }
       } catch (error) {
-        console.error("Failed to save read receipt:", error);
+        console.error("[ChatWindow] UI synchronization failed:", error);
       }
-
-      setMessages((previous) =>
-        mergeMessages(previous, [normalized])
-      );
-    };
-
-    socket.on("message_read", handleMessageRead);
+    });
 
     return () => {
-      socket.off("message_read", handleMessageRead);
+      cancelled = true;
+      unsubscribe();
     };
-  }, [
-    currentUserIdString,
-    selectedUserIdString,
-  ]);
-
-
-  // ==========================================
-  // MARK VISIBLE INCOMING MESSAGES AS READ
-  // ==========================================
+  }, [currentUserIdString, selectedUserIdString, scrollToBottom]);
 
   useEffect(() => {
     const socket = getSocket();
@@ -929,121 +666,6 @@ useEffect(() => {
   ]);
 
 
-// ==========================================
-// OFFLINE SERVER MESSAGES
-// ==========================================
-
-useEffect(() => {
-  const socket = getSocket();
-
-  if (!socket || !currentUserIdString) {
-    return;
-  }
-
-  const handleOffline = async (offlineMessages, acknowledge) => {
-    try {
-      if (!Array.isArray(offlineMessages)) {
-        acknowledge?.({
-          success: false,
-          messageIds: [],
-        });
-        return;
-      }
-
-      // Normalize every message received from the server.
-      const normalizedMessages = offlineMessages
-        .map(normalizeMessage)
-        .filter(
-          (message) =>
-            message.receiverId === currentUserIdString &&
-            message.messageId
-        );
-
-      // Save ALL conversations to this device first.
-      await ChatStorage.saveMessages(
-        currentUserIdString,
-        normalizedMessages
-      );
-
-      // Acknowledge only after every message has been persisted.
-      acknowledge?.({
-        success: true,
-        messageIds: normalizedMessages.map(
-          (message) => message.messageId
-        ),
-      });
-
-      // Display only messages belonging to the open conversation.
-      const relevantMessages = normalizedMessages.filter(
-        (message) =>
-          message.senderId === selectedUserIdString
-      );
-
-      if (relevantMessages.length > 0) {
-        setMessages((previous) =>
-          mergeMessages(previous, relevantMessages)
-        );
-
-        if (historyRef.current && historyRef.current.scrollHeight - historyRef.current.scrollTop - historyRef.current.clientHeight < 180) scrollToBottom();
-      }
-
-      console.log(
-        `✅ Persisted ${normalizedMessages.length} offline messages`
-      );
-    } catch (error) {
-      console.error(
-        "❌ Offline message persistence failed:",
-        error
-      );
-
-      acknowledge?.({
-        success: false,
-        messageIds: [],
-      });
-    }
-  };
-
-  socket.on("offline_messages", handleOffline);
-
-    // Request offline messages after the listener is registered.
-  const requestOfflineMessages = () => {
-    if (!socket.connected) return;
-
-    socket.emit(
-      "request_offline_messages",
-      (response) => {
-        console.log(
-          "📥 Offline message request:",
-          response
-        );
-      }
-    );
-  };
-
-  // Handle both cases:
-  // 1. Socket was already connected when ChatWindow opened.
-  // 2. Socket connects or reconnects after ChatWindow opened.
-  socket.on("connect", requestOfflineMessages);
-
-  if (socket.connected) {
-    requestOfflineMessages();
-  }
-
-  return () => {
-    socket.off("offline_messages", handleOffline);
-    socket.off("connect", requestOfflineMessages);
-  };
-}, [
-  currentUserIdString,
-  selectedUserIdString,
-  scrollToBottom,
-]);
-
-
-  // ==========================================
-  // AUTO SCROLL
-  // ==========================================
-
   const loadOlder = async () => {
     if (pagingRef.current || !hasOlder || loading) return;
     const generation = generationRef.current;
@@ -1090,9 +712,6 @@ useEffect(() => {
     }
   }, [messages, scrollToBottom]);
 
-  // ==========================================
-  // SEND MESSAGE
-  // ==========================================
 
   const sendMessage =
     async () => {
@@ -1121,12 +740,7 @@ useEffect(() => {
       }
 
 
-      // ======================================
-      // SAVE LOCALLY FIRST
-      // ======================================
-
       let localMessage;
-
 
       try {
 
@@ -1155,11 +769,6 @@ useEffect(() => {
 
       }
 
-
-      // ======================================
-      // SHOW IMMEDIATELY
-      // ======================================
-
       setMessages(
         (
           previous
@@ -1175,219 +784,15 @@ useEffect(() => {
 
       setSending(true);
 
-
-      // ======================================
-      // TRY SOCKET
-      // ======================================
-
-      const socket =
-        getSocket();
-
-
-      if (
-        socket &&
-        socket.connected
-      ) {
-
-        console.log(
-          "📡 Sending message through Socket.IO"
-        );
-
-
-        socket.emit(
-          "send_message",
-          {
-            receiverId:
-              selectedUserIdString,
-
-            text,
-
-            clientMessageId:
-              localMessage.clientMessageId,
-          },
-          async (
-            response
-          ) => {
-
-            console.log(
-              "📨 Socket send response:",
-              response
-            );
-
-
-            if (response?.success && response.message) {
-              const serverMessage = normalizeMessage(response.message);
-
-              try {
-                await ChatStorage.saveMessage(
-                  currentUserIdString,
-                  serverMessage
-                );
-              } catch (error) {
-                console.error(
-                  "Failed to save socket-confirmed message:",
-                  error
-                );
-              }
-
-              setMessages((previous) =>
-                mergeMessages(previous, [serverMessage])
-              );
-
-              setSending(false);
-              return;
-            }
-
-
-            // ==================================
-            // SOCKET FAILED → REST FALLBACK
-            // ==================================
-
-            try {
-
-              const serverMessage =
-                await sendMessageApi(
-                  selectedUserIdString,
-                  {
-                    text,
-
-                    clientMessageId:
-                      localMessage.clientMessageId,
-                  }
-                );
-
-
-              if (
-                serverMessage
-              ) {
-
-                await ChatStorage.updateMessage(
-                  currentUserIdString,
-                  serverMessage
-                );
-
-
-                setMessages(
-                  (
-                    previous
-                  ) =>
-                    mergeMessages(
-                      previous,
-                      [serverMessage]
-                    )
-                );
-
-
-                setSending(false);
-
-              }
-
-            } catch (
-              error
-            ) {
-
-              console.error(
-                "❌ REST fallback failed:",
-                error
-              );
-
-
-              // Keep message locally queued.
-              setSending(false);
-
-            }
-
-          }
-        );
-
-
-        return;
-
+      try {
+        await requestChatRecovery();
+      } catch (error) {
+        console.error("[ChatWindow] Send recovery failed:", error);
+      } finally {
+        setSending(false);
       }
-
-
-      // ======================================
-      // SOCKET NOT CONNECTED
-      // ======================================
-
-      if (
-        navigator.onLine
-      ) {
-
-        try {
-
-          const serverMessage =
-            await sendMessageApi(
-              selectedUserIdString,
-              {
-                text,
-
-                clientMessageId:
-                  localMessage.clientMessageId,
-              }
-            );
-
-
-          if (
-            serverMessage
-          ) {
-
-            await ChatStorage.updateMessage(
-              currentUserIdString,
-              serverMessage
-            );
-
-
-            setMessages(
-              (
-                previous
-              ) =>
-                mergeMessages(
-                  previous,
-                  [serverMessage]
-                )
-            );
-
-          }
-
-        } catch (
-          error
-        ) {
-
-          console.error(
-            "❌ REST message send failed:",
-            error
-          );
-
-          // Message remains locally queued.
-
-        } finally {
-
-          setSending(false);
-
-        }
-
-        return;
-
-      }
-
-
-      // ======================================
-      // OFFLINE
-      // ======================================
-
-      console.log(
-        "📴 Offline — message queued locally"
-      );
-
-      setSending(false);
 
     };
-
-
-  // ==========================================
-  // KEYBOARD
-  // ==========================================
 
   const handleKeyDown =
     (
@@ -1408,10 +813,6 @@ useEffect(() => {
 
     };
 
-
-  // ==========================================
-  // STATUS
-  // ==========================================
 
   const getStatus = (message) => {
   if (message.senderId !== currentUserIdString) {
@@ -1436,10 +837,6 @@ useEffect(() => {
   }
 };
 
-
-  // ==========================================
-  // AVATAR
-  // ==========================================
 
   const renderAvatar =
     () => {
@@ -1485,10 +882,6 @@ useEffect(() => {
     };
 
 
-  // ==========================================
-  // RENDER
-  // ==========================================
-
   return (
 
     <section
@@ -1497,9 +890,6 @@ useEffect(() => {
       "
     >
 
-      {/* ======================================
-          CHAT HEADER
-      ======================================= */}
 
       <header
         className="
@@ -1582,10 +972,6 @@ useEffect(() => {
 
       </header>
 
-
-      {/* ======================================
-          MESSAGE AREA
-      ======================================= */}
 
       <main
         ref={historyRef}
@@ -1758,10 +1144,6 @@ useEffect(() => {
 
       </main>
 
-
-      {/* ======================================
-          INPUT AREA
-      ======================================= */}
 
       <footer
         className="

@@ -2,7 +2,7 @@
   "appId": "com.subham.taskflow",
   "appName": "TaskFlow",
   "webDir": "dist-android",
-  "loggingBehavior": "none",
+  "loggingBehavior": "debug",
   "server": {
     "androidScheme": "https"
   }

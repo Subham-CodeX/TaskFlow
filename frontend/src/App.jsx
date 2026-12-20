@@ -12,7 +12,7 @@ import {
 import Layout from "./components/Layout";
 
 import Tasks from "./pages/Tasks";
-import { ChatPage, chatEnabled } from "@taskflow/chat";
+import { ChatPage, chatEnabled, ChatSyncBridge,} from "@taskflow/chat";
 import Analytics from "./pages/Analytics";
 import Templates from "./pages/Templates";
 import Notes from "./pages/Notes";
@@ -47,14 +47,10 @@ function App() {
 
   return (
     <AuthProvider>
-
+        {chatEnabled && <ChatSyncBridge />}
       <BrowserRouter>
 
         <Routes>
-
-          {/* =====================
-              PUBLIC
-          ===================== */}
 
           <Route
             path="/login"
@@ -84,10 +80,6 @@ function App() {
               <ResetPassword />
             }
           />
-
-          {/* =====================
-              PROTECTED
-          ===================== */}
 
           <Route
             element={
@@ -165,10 +157,7 @@ function App() {
             </Route>
 
           </Route>
-
-          {/* =====================
-              FALLBACK
-          ===================== */}
+          
 
           <Route
             path="*"

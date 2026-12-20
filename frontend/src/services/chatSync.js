@@ -6,323 +6,540 @@ import {
   sendMessageApi,
 } from "./messageApi";
 
-// ============================================
-// GENERATE CLIENT MESSAGE ID
-// ============================================
+import {
+  getAuthToken,
+} from "./sessionStorage";
 
-const generateClientMessageId =
-  () => {
-    if (
-      globalThis.crypto &&
-      typeof globalThis.crypto
-        .randomUUID ===
-        "function"
-    ) {
-      return globalThis.crypto.randomUUID();
-    }
+const generateClientMessageId = () => {
+  if (
+    globalThis.crypto &&
+    typeof globalThis.crypto.randomUUID ===
+      "function"
+  ) {
+    return globalThis.crypto.randomUUID();
+  }
 
-    return (
-      `${Date.now()}-` +
-      `${Math.random()
-        .toString(36)
-        .slice(2)}`
-    );
+  return (
+    `${Date.now()}-` +
+    `${Math.random()
+      .toString(36)
+      .slice(2)}`
+  );
+};
+
+
+export const createLocalMessage = async ({
+  ownerId,
+  receiverId,
+  text,
+}) => {
+  const clientMessageId =
+    generateClientMessageId();
+
+  const now = new Date().toISOString();
+
+  const localMessage = {
+    messageId: null,
+
+    clientMessageId,
+
+    senderId: String(ownerId),
+
+    receiverId: String(receiverId),
+
+    text: String(text).trim(),
+
+    status: "pending",
+
+    createdAt: now,
+
+    deliveredAt: null,
+
+    readAt: null,
   };
 
-// ============================================
-// CREATE LOCAL MESSAGE
-// ============================================
-
-export const createLocalMessage =
-  async ({
+  return ChatStorage.saveMessage(
     ownerId,
-    receiverId,
-    text,
-  }) => {
-    const clientMessageId =
-      generateClientMessageId();
-
-    const now =
-      new Date().toISOString();
-
-    const localMessage = {
-      messageId:
-        null,
-
-      clientMessageId,
-
-      senderId:
-        String(ownerId),
-
-      receiverId:
-        String(receiverId),
-
-      text:
-        String(text).trim(),
-
-      status:
-        "pending",
-
-      createdAt:
-        now,
-
-      deliveredAt:
-        null,
-
-      readAt:
-        null,
-    };
-
-    return ChatStorage.saveMessage(
-      ownerId,
-      localMessage
-    );
-  };
-
-// ============================================
-// SYNC ONE CONVERSATION
-// ============================================
+    localMessage
+  );
+};
 
 
 const SYNC_BATCH_SIZE = 200;
 
-// ============================================
-// PARSE STORED CURSOR
-// ============================================
+// Prevent duplicate conversation synchronization.
 
-// Replay authoritative history in bounded pages. Never trust an old cache
-// cursor to prove that every earlier message exists on this device.
 const activeSyncs = new Map();
-export const syncConversation = ({ ownerId, otherUserId }) => {
-  const key = JSON.stringify([String(ownerId), String(otherUserId)]);
-  if (activeSyncs.has(key)) return activeSyncs.get(key);
-  const run = (async () => {
-    const zero = "000000000000000000000000";
-    const epoch = { createdAt: new Date(0).toISOString(), id: zero };
-    let saved;
-    try { saved = JSON.parse(await ChatStorage.getLastSync(ownerId, otherUserId)); } catch { saved = null; }
-    const recent = [];
-    const remember = messages => {
-      recent.push(...messages);
-      if (recent.length > SYNC_BATCH_SIZE) recent.splice(0,recent.length-SYNC_BATCH_SIZE);
-    };
-    // One-time legacy reconciliation, resumable after each persisted page.
-    let state = saved?.version === 5 ? saved : {version:5,legacyCursor:epoch,legacyComplete:false,sequence:0};
-    const persist = () => ChatStorage.setLastSync(ownerId,otherUserId,JSON.stringify(state));
-    while (!state.legacyComplete) {
-      const cursor = state.legacyCursor;
-      const messages = await getChatMessages(otherUserId,{limit:SYNC_BATCH_SIZE,afterCreatedAt:cursor.createdAt,afterId:cursor.id,changes:false});
-      if (messages.length) {
-        const last = messages.at(-1);
-        const next = {createdAt:last.createdAt,id:last.id};
-        if (!next.createdAt || !next.id || JSON.stringify(next)===JSON.stringify(cursor)) throw new Error("Legacy cursor did not advance");
-        await ChatStorage.saveMessages(ownerId,messages);
-        remember(messages);
-        state.legacyCursor = next;
-      }
-      state.legacyComplete = messages.length < SYNC_BATCH_SIZE;
-      await persist();
-    }
-    // Never advance on socket events: only ordered server pages can advance the cursor.
-    while (true) {
-      const page = await getSequenceChanges(otherUserId,state.sequence,SYNC_BATCH_SIZE);
-      if (page.messages.length) {
-        if (page.nextCursor <= state.sequence) throw new Error("Sequence cursor did not advance");
-        await ChatStorage.saveMessages(ownerId,page.messages);
-        remember(page.messages);
-        state.sequence = page.nextCursor;
-        await persist();
-      } else if (page.hasMore) throw new Error("Empty sequence page");
-      if (!page.hasMore) break;
-    }
-    return recent;
-  })().finally(() => activeSyncs.delete(key));
-  activeSyncs.set(key, run);
-  return run;
+
+// Prevent duplicate pending-message synchronization.
+
+const activePendingSyncs = new Map();
+
+const assertSyncSession = (sessionToken) => {
+  if (
+    !sessionToken ||
+    getAuthToken() !== sessionToken
+  ) {
+    throw new Error(
+      "Chat synchronization session changed"
+    );
+  }
 };
 
-// ============================================
-// SEND ONE PENDING MESSAGE
-// ============================================
 
-const sendPendingMessage =
-  async (
-    ownerId,
-    localMessage
-  ) => {
+export const syncConversation = ({
+  ownerId,
+  otherUserId,
+}) => {
+  const key = JSON.stringify([
+    String(ownerId),
+    String(otherUserId),
+  ]);
+
+  if (activeSyncs.has(key)) {
+    return activeSyncs.get(key);
+  }
+
+  const run = (async () => {
+
+    const sessionToken = getAuthToken();
+
+    const assertSession = () => {
+      assertSyncSession(sessionToken);
+    };
+
+    assertSession();
+
+    const zero =
+      "000000000000000000000000";
+
+    const epoch = {
+      createdAt: new Date(0).toISOString(),
+      id: zero,
+    };
+
+    let saved;
+
     try {
-      console.log(
-        "📤 Syncing pending message:",
-        localMessage.clientMessageId
+      saved = JSON.parse(
+        await ChatStorage.getLastSync(
+          ownerId,
+          otherUserId
+        )
       );
+    } catch {
+      saved = null;
+    }
 
-      const serverMessage =
-        await sendMessageApi(
-          localMessage.receiverId,
+    assertSession();
+
+    const recent = [];
+
+    const remember = (messages) => {
+      recent.push(...messages);
+
+      if (
+        recent.length > SYNC_BATCH_SIZE
+      ) {
+        recent.splice(
+          0,
+          recent.length - SYNC_BATCH_SIZE
+        );
+      }
+    };
+
+
+    let state =
+      saved?.version === 5
+        ? saved
+        : {
+            version: 5,
+
+            legacyCursor: epoch,
+
+            legacyComplete: false,
+
+            sequence: 0,
+          };
+
+    const persist = () => {
+      assertSession();
+
+      return ChatStorage.setLastSync(
+        ownerId,
+        otherUserId,
+        JSON.stringify(state)
+      );
+    };
+
+
+    while (!state.legacyComplete) {
+      const cursor = state.legacyCursor;
+
+      // Verify session before server request.
+
+      assertSession();
+
+      const messages =
+        await getChatMessages(
+          otherUserId,
           {
-            text:
-              localMessage.text,
+            limit: SYNC_BATCH_SIZE,
 
-            clientMessageId:
-              localMessage.clientMessageId,
+            afterCreatedAt:
+              cursor.createdAt,
+
+            afterId: cursor.id,
+
+            changes: false,
           }
         );
 
-      if (
-        !serverMessage
-      ) {
+      // Verify session after server response.
+
+      assertSession();
+
+      if (messages.length) {
+        const last = messages.at(-1);
+
+        const next = {
+          createdAt: last.createdAt,
+
+          id: last.id,
+        };
+
+        if (
+          !next.createdAt ||
+          !next.id ||
+          JSON.stringify(next) ===
+            JSON.stringify(cursor)
+        ) {
+          throw new Error(
+            "Legacy cursor did not advance"
+          );
+        }
+
+        assertSession();
+
+        await ChatStorage.saveMessages(
+          ownerId,
+          messages
+        );
+
+        assertSession();
+
+        remember(messages);
+
+        state.legacyCursor = next;
+      }
+
+      state.legacyComplete =
+        messages.length < SYNC_BATCH_SIZE;
+
+      await persist();
+    }
+
+    // Never advance the cursor on socket events.
+    // Only ordered server pages can advance it.
+
+    while (true) {
+      // Verify session before server request.
+
+      assertSession();
+
+      const page =
+        await getSequenceChanges(
+          otherUserId,
+          state.sequence,
+          SYNC_BATCH_SIZE
+        );
+
+      // Verify session after server response.
+
+      assertSession();
+
+      if (page.messages.length) {
+        if (
+          page.nextCursor <= state.sequence
+        ) {
+          throw new Error(
+            "Sequence cursor did not advance"
+          );
+        }
+
+        assertSession();
+
+        await ChatStorage.saveMessages(
+          ownerId,
+          page.messages
+        );
+
+        assertSession();
+
+        remember(page.messages);
+
+        state.sequence = page.nextCursor;
+
+        await persist();
+
+      } else if (page.hasMore) {
         throw new Error(
-          "Server returned no message"
+          "Empty sequence page"
         );
       }
 
-      // ======================================
-      // IMPORTANT
-      //
-      // Replace local pending record with
-      // MongoDB version.
-      // ======================================
+      if (!page.hasMore) {
+        break;
+      }
+    }
 
-      await ChatStorage.updateMessage(
-        ownerId,
-        serverMessage
-      );
+    assertSession();
 
-      return serverMessage;
+    return recent;
 
-    } catch (error) {
-      console.error(
-        "❌ Pending message sync failed:",
-        error
-      );
+  })().finally(() => {
+    activeSyncs.delete(key);
+  });
 
-      // ======================================
-      // KEEP IT FAILED LOCALLY
-      //
-      // It can be retried later.
-      // ======================================
+  activeSyncs.set(key, run);
 
-      await ChatStorage.updateMessage(
-        ownerId,
+  return run;
+};
+
+
+const sendPendingMessage = async (
+  ownerId,
+  localMessage,
+  sessionToken
+) => {
+  try {
+    // Prevent sending under a changed session.
+
+    assertSyncSession(sessionToken);
+
+    console.log(
+      "📤 Syncing pending message:",
+      localMessage.clientMessageId
+    );
+
+    const serverMessage =
+      await sendMessageApi(
+        localMessage.receiverId,
         {
-          ...localMessage,
+          text: localMessage.text,
 
-          status:
-            "failed",
+          clientMessageId:
+            localMessage.clientMessageId,
         }
+      );
+
+    // Prevent processing a response belonging
+    // to a previous authentication session.
+
+    assertSyncSession(sessionToken);
+
+    if (!serverMessage) {
+      throw new Error(
+        "Server returned no message"
+      );
+    }
+
+
+    await ChatStorage.updateMessage(
+      ownerId,
+      serverMessage
+    );
+
+    assertSyncSession(sessionToken);
+
+    return serverMessage;
+
+  } catch (error) {
+    // Session changes are not message failures.
+    // Preserve the original pending record.
+
+    if (
+      !sessionToken ||
+      getAuthToken() !== sessionToken
+    ) {
+      console.warn(
+        "[ChatSync] Pending sync stopped:",
+        "Authentication session changed"
       );
 
       return null;
     }
-  };
 
-// ============================================
-// SYNC PENDING OUTGOING
-// ============================================
+    console.error(
+      "❌ Pending message sync failed:",
+      error
+    );
 
-export const syncPendingMessages =
-  async (
-    ownerId
-  ) => {
-    if (
-      !navigator.onLine
-    ) {
-      return [];
-    }
 
-    const pending =
-      await ChatStorage.getPendingMessages(
-        ownerId
-      );
+    await ChatStorage.updateMessage(
+      ownerId,
+      {
+        ...localMessage,
 
-    if (
-      pending.length === 0
-    ) {
-      return [];
-    }
-
-    const synced = [];
-
-    for (
-      const localMessage of pending
-    ) {
-      const result =
-        await sendPendingMessage(
-          ownerId,
-          localMessage
-        );
-
-      if (result) {
-        synced.push(
-          result
-        );
+        status: "failed",
       }
-    }
+    );
 
-    return synced;
-  };
-
-// ============================================
-// FULL CHAT SYNC
-// ============================================
-
-export const syncChat =
-  async ({
-    ownerId,
-    otherUserId,
-  }) => {
+    return null;
+  }
+};
 
 
-    // ========================================
-    // PENDING FIRST
-    // ========================================
+const performPendingSync = async (
+  ownerId
+) => {
 
-    // A failed outbox must not prevent incoming history recovery.
-    try { await syncPendingMessages(ownerId); } catch (error) {
-      console.warn("Outbox sync failed; continuing history recovery", error);
-    }
+  const sessionToken = getAuthToken();
 
-    // ========================================
-    // SERVER → LOCAL
-    // ========================================
+  if (!sessionToken) {
+    return [];
+  }
 
-    const messages =
-      await syncConversation({
-        ownerId,
-        otherUserId,
-      });
+  if (!navigator.onLine) {
+    return [];
+  }
 
-    return {
-      online: true,
+  const pending =
+    await ChatStorage.getPendingMessages(
+      ownerId
+    );
 
-      messages,
-    };
-  };
+  if (
+    getAuthToken() !== sessionToken
+  ) {
+    return [];
+  }
 
-// ============================================
-// GLOBAL PENDING SYNC
-// ============================================
+  if (pending.length === 0) {
+    return [];
+  }
 
-export const syncAllPending =
-  async (
-    ownerId
-  ) => {
+  const synced = [];
+
+  for (const localMessage of pending) {
+
     if (
-      !navigator.onLine
+      getAuthToken() !== sessionToken
     ) {
-      return [];
+      break;
     }
 
-    try {
-      return await syncPendingMessages(
-        ownerId
-      );
-    } catch (error) {
-      console.error(
-        "Global pending sync failed:",
-        error
+    const result =
+      await sendPendingMessage(
+        ownerId,
+        localMessage,
+        sessionToken
       );
 
-      return [];
+    if (
+      getAuthToken() !== sessionToken
+    ) {
+      break;
     }
+
+    if (result) {
+      synced.push(result);
+    }
+  }
+
+  return synced;
+};
+
+
+export const syncPendingMessages = (
+  ownerId
+) => {
+  const key = String(ownerId);
+
+  // Reuse an existing synchronization operation
+  // instead of starting another one.
+
+  if (activePendingSyncs.has(key)) {
+    return activePendingSyncs.get(key);
+  }
+
+  const promise = Promise.resolve()
+    .then(() => performPendingSync(key))
+    .finally(() => {
+      activePendingSyncs.delete(key);
+    });
+
+  activePendingSyncs.set(
+    key,
+    promise
+  );
+
+  return promise;
+};
+
+
+export const syncChat = async ({
+  ownerId,
+  otherUserId,
+}) => {
+  const sessionToken = getAuthToken();
+
+  assertSyncSession(sessionToken);
+
+
+  // A failed outbox must not prevent
+  // incoming history recovery.
+
+  try {
+    await syncPendingMessages(ownerId);
+
+  } catch (error) {
+    console.warn(
+      "Outbox sync failed; continuing history recovery",
+      error
+    );
+  }
+
+  // Prevent starting history recovery
+  // under a different session.
+
+  assertSyncSession(sessionToken);
+
+
+  const messages =
+    await syncConversation({
+      ownerId,
+      otherUserId,
+    });
+
+  assertSyncSession(sessionToken);
+
+  return {
+    online: true,
+
+    messages,
   };
+};
+
+
+export const syncAllPending = async (
+  ownerId
+) => {
+  if (!navigator.onLine) {
+    return [];
+  }
+
+  try {
+    return await syncPendingMessages(
+      ownerId
+    );
+
+  } catch (error) {
+    console.error(
+      "Global pending sync failed:",
+      error
+    );
+
+    return [];
+  }
+};

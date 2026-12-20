@@ -4,125 +4,94 @@ let socket = null;
 
 const listeners = new Set();
 
-const notifyListeners = (
-  event
-) => {
-  listeners.forEach(
-    (listener) => {
-      try {
-        listener(event);
-      } catch (error) {
-        console.error(
-          "Socket listener error:",
-          error
-        );
-      }
-    }
-  );
-};
+// NOTIFY SOCKET STATE SUBSCRIBERS
 
+const notifyListeners = (event) => {
+  listeners.forEach((listener) => {
+    try {
+      listener(event);
+    } catch (error) {
+      console.error(
+        "Socket listener error:",
+        error
+      );
+    }
+  });
+};
 
 // CREATE SOCKET
 
-const createSocket = (
-  token
-) => {
-  const instance =
-    io(
-      import.meta.env
-        .VITE_API_URL,
-      {
-        autoConnect: false,
+const createSocket = (token) => {
+  const instance = io(
+    import.meta.env.VITE_API_URL,
+    {
+      autoConnect: false,
 
-        transports: [
-          "websocket",
-          "polling",
-        ],
+      transports: [
+        "websocket",
+        "polling",
+      ],
 
-        auth: {
-          token,
-        },
+      auth: {
+        token,
+      },
 
-        reconnection: true,
+      reconnection: true,
 
-        reconnectionAttempts:
-          Infinity,
+      reconnectionAttempts: Infinity,
 
-        reconnectionDelay:
-          1000,
+      reconnectionDelay: 1000,
 
-        reconnectionDelayMax:
-          5000,
+      reconnectionDelayMax: 5000,
 
-        timeout:
-          10000,
-      }
+      timeout: 10000,
+    }
+  );
+
+
+  instance.on("connect", () => {
+    console.log(
+      "✅ Socket.IO connected:",
+      instance.id
     );
 
-  // CONNECT
+    notifyListeners({
+      type: "connect",
+    });
+  });
 
-  instance.on(
-    "connect",
-    () => {
-      console.log(
-        "✅ Socket.IO connected:",
-        instance.id
-      );
 
-      notifyListeners({
-        type: "connect",
-      });
-    }
-  );
-
-  // DISCONNECT
-
-  instance.on(
-    "disconnect",
-    (
+  instance.on("disconnect", (reason) => {
+    console.log(
+      "🔴 Socket.IO disconnected:",
       reason
-    ) => {
-      console.log(
-        "🔴 Socket.IO disconnected:",
-        reason
-      );
+    );
 
-      notifyListeners({
-        type: "disconnect",
+    notifyListeners({
+      type: "disconnect",
+      reason,
+    });
+  });
 
-        reason,
-      });
-    }
-  );
 
-  // CONNECTION ERROR
+  instance.on("connect_error", (error) => {
+    console.error(
+      "❌ Socket.IO connection error:",
+      error.message
+    );
 
-  instance.on(
-    "connect_error",
-    (
-      error
-    ) => {
-      console.error(
-        "❌ Socket.IO connection error:",
-        error.message
-      );
-
-      notifyListeners({
-        type:
-          "connect_error",
-
-        error,
-      });
-    }
-  );
+    notifyListeners({
+      type: "connect_error",
+      error,
+    });
+  });
 
   // RECONNECT ATTEMPT
+  
 
   instance.io.on(
     "reconnect_attempt",
-    (
-      attempt
-    ) => {
+    (attempt) => {
       console.log(
         "🔄 Socket reconnect attempt:",
         attempt
@@ -130,137 +99,131 @@ const createSocket = (
     }
   );
 
-
   // RECONNECT
 
-  instance.io.on(
-    "reconnect",
-    (
+  instance.io.on("reconnect", (attempt) => {
+    console.log(
+      "🟢 Socket reconnected after attempt:",
       attempt
-    ) => {
-      console.log(
-        "🟢 Socket reconnected after attempt:",
-        attempt
-      );
+    );
 
-      notifyListeners({
-        type:
-          "reconnect",
-
-        attempt,
-      });
-    }
-  );
+    notifyListeners({
+      type: "reconnect",
+      attempt,
+    });
+  });
 
   return instance;
 };
-
 
 // CONNECT SOCKET
 
 export const connectSocket = (token) => {
   if (!token) {
-    console.warn(
-      "Cannot connect socket without token"
-    );
-
     return null;
   }
-
-  // ACCOUNT OR TOKEN CHANGED
 
   if (
     socket &&
     socket.auth?.token !== token
   ) {
-    socket.removeAllListeners();
-
-    socket.disconnect();
+    const previousSocket = socket;
 
     socket = null;
+
+    previousSocket.removeAllListeners();
+
+    previousSocket.disconnect();
+
+    notifyListeners({
+      type: "socket_changed",
+    });
   }
 
-  // REUSE EXISTING SOCKET
+  // Reuse existing socket.
 
   if (socket) {
-    if (!socket.connected && !socket.active) {
+    if (
+      !socket.connected &&
+      !socket.active
+    ) {
       socket.connect();
     }
 
     return socket;
   }
 
-  // CREATE NEW SOCKET
+  // Create new socket.
 
   socket = createSocket(token);
+
+  // Let the sync manager attach message listeners
+  // before the connection starts.
+
+  notifyListeners({
+    type: "socket_changed",
+  });
 
   socket.connect();
 
   return socket;
 };
 
-
-
 // GET SOCKET
 
-
-export const getSocket =
-  () => {
-    return socket;
-  };
-
+export const getSocket = () => {
+  return socket;
+};
 
 // SOCKET CONNECTED?
 
-
-export const isSocketConnected =
-  () => {
-    return Boolean(
-      socket &&
-      socket.connected
-    );
-  };
+export const isSocketConnected = () => {
+  return Boolean(
+    socket &&
+    socket.connected
+  );
+};
 
 // SUBSCRIBE SOCKET STATE
 
-export const subscribeSocket =
-  (
-    listener
-  ) => {
-    listeners.add(
-      listener
-    );
+export const subscribeSocket = (listener) => {
+  listeners.add(listener);
 
-    return () => {
-      listeners.delete(
-        listener
-      );
-    };
+  return () => {
+    listeners.delete(listener);
   };
+};
 
 // FORCE RECONNECT
 
-export const reconnectSocket =
-  () => {
-    if (
-      socket &&
-      !socket.connected
-    ) {
-      socket.connect();
-    }
-  };
+export const reconnectSocket = () => {
+  if (
+    socket &&
+    !socket.connected
+  ) {
+    socket.connect();
+  }
+};
 
-// DISCONNECT
+// DISCONNECT SOCKET
 
-export const disconnectSocket =
-  () => {
-    if (socket) {
-      socket.removeAllListeners();
+export const disconnectSocket = () => {
+  const previousSocket = socket;
 
-      socket.disconnect();
+  socket = null;
 
-      socket = null;
-    }
+  if (previousSocket) {
+    previousSocket.removeAllListeners();
 
-    listeners.clear();
-  };
+    previousSocket.disconnect();
+  }
+
+  notifyListeners({
+    type: "disconnect",
+    reason: "manual disconnect",
+  });
+
+  notifyListeners({
+    type: "socket_changed",
+  });
+};
