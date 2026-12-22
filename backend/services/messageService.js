@@ -29,7 +29,7 @@ const nextSequence = async (a, b, session) => {
     },
     {
       upsert: true,
-      new: true,
+      returnDocument: "after",
       session,
       setDefaultsOnInsert: false,
     }

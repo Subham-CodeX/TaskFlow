@@ -206,7 +206,7 @@ exports.updateTask = async (
         },
 
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
         }
       );
@@ -420,7 +420,7 @@ exports.updateTemplate = async (
         },
 
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
         }
       );

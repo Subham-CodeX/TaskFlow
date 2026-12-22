@@ -53,6 +53,7 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "https://todo-app-xi-five-57.vercel.app",
+  "https://todo-lrdbivrdt-subham-mandals-projects-b9bef71e.vercel.app",
   "https://localhost",
   process.env.CLIENT_URL,
 ]
