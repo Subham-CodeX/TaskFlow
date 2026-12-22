@@ -1,6 +1,10 @@
-import { useEffect } from "react";
+import {
+  useEffect,
+} from "react";
 
-import { Capacitor } from "@capacitor/core";
+import {
+  Capacitor,
+} from "@capacitor/core";
 
 import {
   useAuth,
@@ -10,8 +14,16 @@ import {
   startChatSync,
 } from "../../services/chatSyncManager";
 
+import {
+  startPresence,
+} from "../../services/presenceManager";
+
+
 export default function ChatSyncBridge() {
-  const { user, loading } = useAuth();
+  const {
+    user,
+    loading,
+  } = useAuth();
 
   const ownerId =
     user?._id ??
@@ -40,6 +52,30 @@ export default function ChatSyncBridge() {
     };
 
   }, [ownerId, loading]);
+
+  useEffect(() => {
+    const isAndroid =
+      Capacitor.isNativePlatform() &&
+      Capacitor.getPlatform() === "android";
+
+    if (
+      !isAndroid ||
+      loading ||
+      !ownerId
+    ) {
+      return;
+    }
+
+    const stop = startPresence(
+      String(ownerId)
+    );
+
+    return () => {
+      stop();
+    };
+
+  }, [ownerId, loading]);
+
 
   return null;
 }

@@ -14,6 +14,9 @@ import CachedAvatar from
 import ProfileImageViewer from
   "./ProfileImageViewer";
 
+import useUserPresence from
+  "../../hooks/useUserPresence";
+
 export default function ChatUserProfile({
   user,
   onBack,
@@ -22,6 +25,16 @@ export default function ChatUserProfile({
 }) {
   const [showImage, setShowImage] =
     useState(false);
+  
+  const {
+    online: contactOnline,
+
+    available: presenceAvailable,
+
+    label: presenceLabel,
+  } = useUserPresence(
+    user?._id || user?.id
+  );
 
   if (!user) return null;
 
@@ -55,12 +68,27 @@ export default function ChatUserProfile({
             <CachedAvatar
               user={user}
               className="chat-profile-avatar"
+              showPresence={true}
             />
           </button>
 
+          
           <h2>{user.name}</h2>
 
+          <p
+            className={
+              contactOnline
+                ? "user-presence-text online"
+                : "user-presence-text offline"
+            }
+          >
+            {presenceAvailable
+              ? presenceLabel
+              : "Status unavailable"}
+          </p>
+
           <p>Connected user</p>
+
 
           {!isOnline && (
             <span className="cached-profile-label">

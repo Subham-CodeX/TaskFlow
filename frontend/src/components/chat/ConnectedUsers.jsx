@@ -148,6 +148,7 @@ export default function ConnectedUsers({
             <ConnectionUserCard
               key={item.user._id}
               user={item.user}
+              showPresence={true}
             >
 
               <button

@@ -43,6 +43,8 @@ import {
 } from "../../services/chatSyncManager";
 
 import CachedAvatar from "./CachedAvatar";
+import useUserPresence from
+  "../../hooks/useUserPresence";
 
 
 const normalizeMessage = (
@@ -285,6 +287,16 @@ export default function ChatWindow({
     String(
       selectedUserId || ""
     );
+
+  const {
+    online: contactOnline,
+
+    available: presenceAvailable,
+
+    label: contactPresenceLabel,
+  } = useUserPresence(
+    selectedUserIdString
+  );
 
   useEffect(() => {
     setReplyTo(null);
@@ -633,6 +645,7 @@ useEffect(() => {
       return;
     }
 
+    const generation = generationRef.current;
     const unreadMessages = messages.filter((message) => {
       const normalized = normalizeMessage(message);
       const isIncoming =
@@ -678,9 +691,11 @@ useEffect(() => {
             );
           }
 
-          setMessages((previous) =>
-            mergeMessages(previous, [readMessage])
-          );
+          if (generation === generationRef.current) {
+            setMessages((previous) =>
+              mergeMessages(previous, [readMessage])
+            );
+          }
         }
       );
     });
@@ -884,6 +899,7 @@ useEffect(() => {
     <CachedAvatar
       user={selectedUser}
       className="chat-user-avatar"
+      showPresence={true}
     />
   );
 
@@ -959,23 +975,25 @@ useEffect(() => {
               </button>
             </h3>
 
+            
             <span
               className={
-                socketConnected
+                presenceAvailable && contactOnline
                   ? "chat-online"
                   : "chat-offline"
               }
             >
-
-              {syncing
-                ? "Syncing messages..."
-                : socketConnected
-                  ? "Chat connected"
-                  : navigator.onLine
-                    ? "Connecting..."
-                    : "Offline mode"}
-
+              {presenceAvailable
+                ? contactPresenceLabel
+                : "Status unavailable"}
             </span>
+
+            {syncing && (
+              <span className="chat-sync-status">
+                Syncing messages...
+              </span>
+            )}
+
 
           </div>
 

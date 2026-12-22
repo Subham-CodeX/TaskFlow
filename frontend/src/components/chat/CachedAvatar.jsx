@@ -11,9 +11,14 @@ import {
   getCachedProfileImageUrl,
 } from "../../services/profileImageCache";
 
+import useUserPresence from
+  "../../hooks/useUserPresence";
+
+
 export default function CachedAvatar({
   user,
   className = "",
+  showPresence = false,
 }) {
   const [source, setSource] =
     useState("");
@@ -23,6 +28,17 @@ export default function CachedAvatar({
 
   const remoteImage =
     user?.profileImage || "";
+
+  const userId =
+    user?._id ||
+    user?.id ||
+    null;
+
+  const {
+    online,
+  } = useUserPresence(
+    showPresence ? userId : null
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +65,7 @@ export default function CachedAvatar({
     };
 
   }, [
-    user?._id,
+    userId,
     localImage,
     remoteImage,
   ]);
@@ -60,25 +76,45 @@ export default function CachedAvatar({
         `cached-avatar ${className}`
       }
     >
-      {source ? (
-        <img
-          src={source}
-          alt={user?.name || "User"}
-          draggable={false}
-          onError={() => {
-            if (
-              remoteImage &&
-              source !== remoteImage
-            ) {
-              setSource(remoteImage);
-            } else {
-              setSource("");
-            }
-          }}
+      <div className="cached-avatar-image">
+
+        {source ? (
+          <img
+            src={source}
+
+            alt={user?.name || "User"}
+
+            draggable={false}
+
+            onError={() => {
+              if (
+                remoteImage &&
+                source !== remoteImage
+              ) {
+                setSource(remoteImage);
+              } else {
+                setSource("");
+              }
+            }}
+          />
+        ) : (
+          <FaUserCircle />
+        )}
+
+      </div>
+
+      {showPresence && online && (
+        <span
+          className="user-presence-dot"
+
+          title="Online"
+
+          aria-label="Online"
+
+          role="img"
         />
-      ) : (
-        <FaUserCircle />
       )}
+
     </div>
   );
 }

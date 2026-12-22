@@ -1,104 +1,83 @@
-import CachedAvatar from "./CachedAvatar";
+import CachedAvatar from
+  "./CachedAvatar";
+
+import useUserPresence from
+  "../../hooks/useUserPresence";
+
 
 export default function ConnectionUserCard({
-
   user,
-
   children,
-
+  showPresence = false,
 }) {
+  const userId =
+    user?._id ||
+    user?.id ||
+    null;
+
+  const {
+    online,
+    available,
+    label,
+  } = useUserPresence(
+    showPresence ? userId : null
+  );
+
 
   return (
-
-    <div
-      className="
-        connection-user-card
-      "
-    >
+    <div className="connection-user-card">
 
       {/* USER IMAGE */}
 
       <CachedAvatar
         user={user}
+
         className="connection-user-avatar"
+
+        showPresence={showPresence}
       />
 
 
       {/* USER INFO */}
 
-      <div
-        className="
-          connection-user-info
-        "
-      >
+      <div className="connection-user-info">
 
         <h3>
-
-          {
-            user.name
-          }
-
+          {user.name}
         </h3>
 
-
-        {
-          user.role &&
-          (
-
-            <p
-              className="
-                connection-user-role
-              "
-            >
-
-              {
-                user.role
-              }
-
-            </p>
-
-          )
-        }
+        {showPresence && available && (
+          <p
+            className={
+              online
+                ? "user-presence-text online"
+                : "user-presence-text offline"
+            }
+          >
+            {label}
+          </p>
+        )}
 
 
-        {
-          user.bio &&
-          (
+        {user.role && (
+          <p className="connection-user-role">
+            {user.role}
+          </p>
+        )}
 
-            <p
-              className="
-                connection-user-bio
-              "
-            >
 
-              {
-                user.bio
-              }
-
-            </p>
-
-          )
-        }
+        {user.bio && (
+          <p className="connection-user-bio">
+            {user.bio}
+          </p>
+        )}
 
       </div>
 
-
-      {/* ACTIONS */}
-
-      <div
-        className="
-          connection-user-actions
-        "
-      >
-
-        {
-          children
-        }
-
+      <div className="connection-user-actions">
+        {children}
       </div>
 
     </div>
-
   );
-
 }

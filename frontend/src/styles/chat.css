@@ -2150,11 +2150,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT INPUT
-========================================================= */
-
 .real-chat-window
 .chat-input-area {
 
@@ -2208,10 +2203,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT TEXTAREA
-========================================================= */
 
 .real-chat-window
 .chat-input-area textarea {
@@ -2316,10 +2307,6 @@
 
 }
 
-
-/* =========================================================
-   SEND BUTTON
-========================================================= */
 
 .real-chat-window
 .chat-send-button {
@@ -2426,19 +2413,7 @@
 
 }
 
-
-/* =========================================================
-   =========================================================
-   ANDROID / MOBILE
-   =========================================================
-========================================================= */
-
 @media (max-width: 900px) {
-
-
-  /* =======================================================
-     PAGE
-  ======================================================= */
 
   .chat-page {
 
@@ -2457,11 +2432,6 @@
       hidden;
 
   }
-
-
-  /* =======================================================
-     HEADER
-  ======================================================= */
 
   .chat-page-header {
 
@@ -2511,11 +2481,6 @@
 
   }
 
-
-  /* =======================================================
-     LAYOUT
-  ======================================================= */
-
   .chat-layout {
 
     display:
@@ -2525,11 +2490,6 @@
       100%;
 
   }
-
-
-  /* =======================================================
-     MOBILE TAB BAR
-  ======================================================= */
 
   .chat-sidebar {
 
@@ -2629,11 +2589,6 @@
 
   }
 
-
-  /* =======================================================
-     CONTENT PANEL
-  ======================================================= */
-
   .chat-content {
 
     width:
@@ -2661,10 +2616,6 @@
 
   }
 
-
-  /* =======================================================
-     REAL CHAT CONTENT
-  ======================================================= */
 
   .chat-content:has(
     .real-chat-window
@@ -2698,10 +2649,6 @@
   }
 
 
-  /* =======================================================
-     SECTION HEADER
-  ======================================================= */
-
   .chat-section-header {
 
     margin:
@@ -2730,10 +2677,6 @@
 
   }
 
-
-  /* =======================================================
-     SEARCH
-  ======================================================= */
 
   .people-search-form {
 
@@ -2764,22 +2707,12 @@
 
   }
 
-
-  /* =======================================================
-     USER LIST
-  ======================================================= */
-
   .connection-users-list {
 
     gap:
       10px;
 
   }
-
-
-  /* =======================================================
-     MOBILE USER CARD
-  ======================================================= */
 
   .connection-user-card {
 
@@ -2820,11 +2753,6 @@
       15px;
 
   }
-
-
-  /* =======================================================
-     MOBILE AVATAR
-  ======================================================= */
 
   .connection-user-avatar {
 
@@ -2884,11 +2812,6 @@
       50px !important;
 
   }
-
-
-  /* =======================================================
-     MOBILE USER INFO
-  ======================================================= */
 
   .connection-user-info {
 
@@ -2955,10 +2878,6 @@
   }
 
 
-  /* =======================================================
-     MOBILE ACTIONS
-  ======================================================= */
-
   .connection-user-actions {
 
     width:
@@ -3010,10 +2929,6 @@
   }
 
 
-  /* =======================================================
-     PENDING
-  ======================================================= */
-
   .pending-badge {
 
     width:
@@ -3024,10 +2939,6 @@
 
   }
 
-
-  /* =======================================================
-     REAL CHAT WINDOW
-  ======================================================= */
 
   .real-chat-window {
 
@@ -3045,10 +2956,6 @@
 
   }
 
-
-  /* =======================================================
-     CHAT HEADER
-  ======================================================= */
 
   .chat-window-header {
 
@@ -3078,9 +2985,6 @@
   }
 
 
-  /* =======================================================
-     BACK BUTTON
-  ======================================================= */
 
   .chat-back-button {
 
@@ -3102,11 +3006,6 @@
       14px;
 
   }
-
-
-  /* =======================================================
-     CHAT AVATAR
-  ======================================================= */
 
   .chat-user-avatar-wrapper {
 
@@ -4363,6 +4262,141 @@
 }
 
 .profile-full-image > svg {
+  width: 150px;
+  height: 150px;
+}
+
+.cached-avatar {
+  position: relative;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.cached-avatar-image {
+  width: 100%;
+  height: 100%;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+
+.cached-avatar-image img {
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+
+  border-radius: inherit;
+}
+
+
+.cached-avatar-image > svg {
+  width: 100%;
+  height: 100%;
+
+  color: #94a3b8;
+}
+
+.user-presence-dot {
+  position: absolute;
+
+  right: 0;
+  bottom: 0;
+
+  width: 13px;
+  height: 13px;
+
+  border: 2px solid #ffffff;
+
+  border-radius: 50%;
+
+  background-color: #22c55e;
+
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.06);
+
+  z-index: 2;
+
+  pointer-events: none;
+}
+
+
+.dark .user-presence-dot {
+  border-color: #1f2937;
+}
+
+.chat-profile-avatar
+.user-presence-dot {
+  width: 22px;
+  height: 22px;
+
+  right: 5px;
+  bottom: 5px;
+
+  border-width: 3px;
+}
+
+.chat-user-avatar-wrapper {
+  overflow: visible;
+}
+
+.user-presence-text {
+  margin-top: 3px;
+
+  font-size: 12px;
+
+  font-weight: 500;
+
+  line-height: 1.4;
+}
+
+
+.user-presence-text.online {
+  color: #16a34a;
+}
+
+.user-presence-text.offline {
+  color: #94a3b8;
+}
+
+.dark .user-presence-text.online {
+  color: #4ade80;
+}
+
+.chat-profile-identity
+.user-presence-text.online {
+  color: #16a34a;
+
+  opacity: 1;
+}
+
+.chat-sync-status {
+  display: block;
+
+  font-size: 11px;
+
+  color: #94a3b8;
+}
+
+.profile-full-image
+.cached-avatar-image {
+  border-radius: 0;
+}
+
+.profile-full-image
+.cached-avatar-image img {
+  object-fit: contain;
+
+  border-radius: 0;
+}
+
+.profile-full-image
+.cached-avatar-image > svg {
   width: 150px;
   height: 150px;
 }
