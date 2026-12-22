@@ -42,6 +42,8 @@ import {
   requestChatRecovery,
 } from "../../services/chatSyncManager";
 
+import CachedAvatar from "./CachedAvatar";
+
 
 const normalizeMessage = (
   message
@@ -195,6 +197,7 @@ export default function ChatWindow({
   user,
   selectedUser,
   onBack,
+  onOpenProfile,
 }) {
 
   const [
@@ -231,6 +234,8 @@ export default function ChatWindow({
     setSending,
   ] =
     useState(false);
+  
+  const sendingRef = useRef(false);
 
   const [
     socketConnected,
@@ -294,10 +299,10 @@ export default function ChatWindow({
     "Chat";
 
 
-  const selectedInitial =
-    selectedName
-      .charAt(0)
-      .toUpperCase();
+  // const selectedInitial =
+  //   selectedName
+  //     .charAt(0)
+  //     .toUpperCase();
 
 
   const scrollToBottom =
@@ -768,88 +773,68 @@ useEffect(() => {
     highlightTimerRef.current = setTimeout(() => setHighlightedMessage(null), 1800);
   };
 
-  const sendMessage =
-    async () => {
+  const sendMessage = async () => {
+    const text = input.trim();
 
-      const text =
-        input.trim();
+    if (
+      !text ||
+      !currentUserIdString ||
+      !selectedUserIdString ||
+      sendingRef.current
+    ) {
+      return;
+    }
 
+    const generation = generationRef.current;
 
-      if (
-        !text ||
-        !currentUserId ||
-        !selectedUserId
-      ) {
+    sendingRef.current = true;
+    setSending(true);
 
-        console.warn(
-          "⚠️ Cannot send message:",
-          {
-            text,
-            currentUserId,
-            selectedUserId,
-          }
+    try {
+      const localMessage =
+        await createLocalMessage({
+          ownerId: currentUserIdString,
+
+          receiverId: selectedUserIdString,
+
+          text,
+
+          replyTo: replyTo
+            ? { ...replyTo }
+            : null,
+        });
+
+      // Only update the currently active conversation.
+      if (generation === generationRef.current) {
+        setMessages((previous) =>
+          mergeMessages(previous, [localMessage])
         );
 
-        return;
-
+        setInput("");
+        setReplyTo(null);
       }
 
-
-      let localMessage;
-
-      try {
-
-        localMessage =
-          await createLocalMessage({
-            ownerId:
-              currentUserIdString,
-
-            receiverId:
-              selectedUserIdString,
-
-            text,
-            replyTo: replyTo ? { ...replyTo } : null,
-          });
-
-
-      } catch (
-        error
-      ) {
-
-        console.error(
-          "❌ Could not save local message:",
-          error
-        );
-
-        return;
-
-      }
-
-      setMessages(
-        (
-          previous
-        ) =>
-          mergeMessages(
-            previous,
-            [localMessage]
-          )
-      );
-
-
-      setInput("");
-      setReplyTo(null);
-
-      setSending(true);
-
+      // Preserve centralized message recovery.
       try {
         await requestChatRecovery();
       } catch (error) {
-        console.error("[ChatWindow] Send recovery failed:", error);
-      } finally {
-        setSending(false);
+        console.error(
+          "[ChatWindow] Send recovery failed:",
+          error
+        );
       }
 
-    };
+    } catch (error) {
+      console.error(
+        "[ChatWindow] Could not save local message:",
+        error
+      );
+
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  };
 
   const handleKeyDown =
     (
@@ -895,48 +880,12 @@ useEffect(() => {
 };
 
 
-  const renderAvatar =
-    () => {
-
-      if (
-        selectedUser?.profileImage
-      ) {
-
-        return (
-
-          <img
-            src={
-              selectedUser.profileImage
-            }
-            alt={
-              selectedName
-            }
-            className="chat-user-avatar"
-          />
-
-        );
-
-      }
-
-
-      return (
-
-        <div
-          className="
-            chat-user-avatar
-            chat-user-avatar-placeholder
-          "
-        >
-
-          {
-            selectedInitial
-          }
-
-        </div>
-
-      );
-
-    };
+  const renderAvatar = () => (
+    <CachedAvatar
+      user={selectedUser}
+      className="chat-user-avatar"
+    />
+  );
 
 
   return (
@@ -980,17 +929,16 @@ useEffect(() => {
           )}
 
 
-          <div
-            className="
-              chat-user-avatar-wrapper
-            "
-          >
-
-            {
-              renderAvatar()
+          <button
+            type="button"
+            className="chat-user-avatar-wrapper chat-profile-trigger"
+            onClick={() =>
+              onOpenProfile?.(selectedUser)
             }
-
-          </div>
+            aria-label="Open contact profile"
+          >
+            {renderAvatar()}
+          </button>
 
 
           <div
@@ -1000,9 +948,15 @@ useEffect(() => {
           >
 
             <h3>
-              {
-                selectedName
-              }
+              <button
+                type="button"
+                className="chat-profile-name-button"
+                onClick={() =>
+                  onOpenProfile?.(selectedUser)
+                }
+              >
+                {selectedName}
+              </button>
             </h3>
 
             <span
@@ -1014,12 +968,12 @@ useEffect(() => {
             >
 
               {syncing
-                ? "Syncing..."
+                ? "Syncing messages..."
                 : socketConnected
-                ? "Connected"
-                : navigator.onLine
-                ? "Online"
-                : "Offline"}
+                  ? "Chat connected"
+                  : navigator.onLine
+                    ? "Connecting..."
+                    : "Offline mode"}
 
             </span>
 

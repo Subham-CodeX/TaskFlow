@@ -10,9 +10,13 @@ import {
   syncConversation,
 } from "./chatSync";
 
+// import {
+//   getConnectedUsers,
+// } from "./connectionApi";
+
 import {
-  getConnectedUsers,
-} from "./connectionApi";
+  syncConnectedContacts,
+} from "./contactSync";
 
 import {
   createRecoveryQueue,
@@ -461,23 +465,34 @@ export const startChatSync = (ownerId) => {
 
     // Recover all connected conversations,
     // not only the currently opened one.
-    const response =
-      await getConnectedUsers();
+    
+    let users = [];
+
+    try {
+      users = await syncConnectedContacts(
+        ownerId
+      );
+
+    } catch (error) {
+      console.warn(
+        "[Contacts] Directory sync failed"
+      );
+    }
 
     if (!stillAuthorized()) return;
 
-    const users = Array.isArray(response?.users)
-      ? response.users
-      : [];
-
-    for (const user of users) {
+    for (const connection of users) {
       if (!stillAuthorized()) break;
 
+      const connectedUser =
+        connection?.user ?? connection;
+
       const otherUserId = String(
-        user?._id ??
-        user?.id ??
+        connectedUser?._id ??
+        connectedUser?.id ??
         ""
       );
+
 
       if (
         !otherUserId ||

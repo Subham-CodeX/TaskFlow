@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useState,
 } from "react";
 
@@ -36,319 +37,294 @@ import BlockedUsers from
 import ChatWindow from
   "../components/chat/ChatWindow";
 
+import ChatUserProfile from
+  "../components/chat/ChatUserProfile";
+
+import useConnectedUsers from
+  "../hooks/useConnectedUsers";
+
 import "../styles/chat.css";
 
 
-// ============================================
-// CHAT PAGE
-// ============================================
-
 export default function ChatPage() {
-
-  // ==========================================
-  // AUTHENTICATED USER
-  // ==========================================
 
   const {
     user,
+    isOnline,
   } = useAuth();
-
-
-  // ==========================================
-  // ACTIVE CONNECTION TAB
-  // ==========================================
 
   const [
     activeTab,
     setActiveTab,
-  ] =
-    useState(
-      "connected"
-    );
-
-
-  // ==========================================
-  // SELECTED CHAT USER
-  // ==========================================
+  ] = useState("connected");
 
   const [
     selectedChatUser,
     setSelectedChatUser,
-  ] =
-    useState(
-      null
+  ] = useState(null);
+
+  const [
+    selectedProfile,
+    setSelectedProfile,
+  ] = useState(null);
+
+  const {
+    users: cachedContacts,
+  } = useConnectedUsers();
+
+  const ownerId = String(
+    user?._id ||
+    user?.id ||
+    ""
+  );
+
+
+  useEffect(() => {
+
+    setSelectedChatUser(null);
+
+    setSelectedProfile(null);
+
+    setActiveTab("connected");
+
+  }, [ownerId]);
+
+
+  const resolveContact = (contact) => {
+
+    if (!contact) {
+      return null;
+    }
+
+    const cached = (cachedContacts || []).find(
+      (item) =>
+        String(item?.user?._id) ===
+        String(contact._id || contact.id)
     );
 
+    return cached?.user || contact;
 
-  // ==========================================
-  // CHAT SIDEBAR TABS
-  // ==========================================
+  };
+
+
+  const openProfile = (contact) => {
+
+    if (!contact) {
+      return;
+    }
+
+    setSelectedProfile(contact);
+
+  };
+
+
+  const closeProfile = () => {
+
+    setSelectedProfile(null);
+
+  };
+
 
   const tabs = [
 
     {
-      id:
-        "search",
+      id: "search",
 
-      label:
-        "Search People",
+      label: "Search People",
 
-      icon:
-        <FaSearch />,
+      icon: <FaSearch />,
     },
 
     {
-      id:
-        "incoming",
+      id: "incoming",
 
-      label:
-        "Incoming Requests",
+      label: "Incoming Requests",
 
-      icon:
-        <FaInbox />,
+      icon: <FaInbox />,
     },
 
     {
-      id:
-        "sent",
+      id: "sent",
 
-      label:
-        "Sent Requests",
+      label: "Sent Requests",
 
-      icon:
-        <FaPaperPlane />,
+      icon: <FaPaperPlane />,
     },
 
     {
-      id:
-        "connected",
+      id: "connected",
 
-      label:
-        "Connected Users",
+      label: "Connected Users",
 
-      icon:
-        <FaUsers />,
+      icon: <FaUsers />,
     },
 
     {
-      id:
-        "blocked",
+      id: "blocked",
 
-      label:
-        "Blocked Users",
+      label: "Blocked Users",
 
-      icon:
-        <FaBan />,
+      icon: <FaBan />,
     },
 
   ];
 
 
-  // ==========================================
-  // OPEN CHAT
-  // ==========================================
+  const openChat = (selectedUser) => {
 
-  const openChat =
-    (
+    if (!selectedUser) {
+      return;
+    }
+
+    console.log(
+      "💬 Opening chat with:",
       selectedUser
-    ) => {
+    );
 
-      console.log(
-        "💬 Opening chat with:",
-        selectedUser
+    // Close the profile before opening chat.
+
+    setSelectedProfile(null);
+
+    setSelectedChatUser(selectedUser);
+
+  };
+
+
+  const closeChat = () => {
+
+    setSelectedChatUser(null);
+
+    setSelectedProfile(null);
+
+  };
+
+
+  const handleTabChange = (tab) => {
+
+    // Prevent opening server-dependent
+    // connection tabs while offline.
+
+    if (!isOnline && tab !== "connected") {
+
+      return;
+
+    }
+
+    // Close the active profile.
+
+    setSelectedProfile(null);
+
+    // Close the active conversation.
+
+    setSelectedChatUser(null);
+
+    // Change the active sidebar tab.
+
+    setActiveTab(tab);
+
+  };
+
+
+  const renderContent = () => {
+
+    if (selectedProfile) {
+
+      return (
+
+        <ChatUserProfile
+
+          user={
+            resolveContact(selectedProfile)
+          }
+
+          isOnline={isOnline}
+
+          onBack={closeProfile}
+
+          onOpenChat={openChat}
+
+        />
+
       );
 
-      setSelectedChatUser(
-        selectedUser
+    }
+
+    if (selectedChatUser) {
+
+      return (
+
+        <ChatWindow
+
+          user={user}
+
+          selectedUser={
+            resolveContact(selectedChatUser)
+          }
+
+          onBack={closeChat}
+
+          onOpenProfile={openProfile}
+
+        />
+
       );
 
-    };
+    }
 
+    switch (activeTab) {
 
-  // ==========================================
-  // CLOSE CHAT
-  // ==========================================
+      case "search":
 
-  const closeChat =
-    () => {
+        return (
+          <SearchPeople />
+        );
 
-      setSelectedChatUser(
-        null
-      );
+      case "incoming":
 
-    };
+        return (
+          <IncomingRequests />
+        );
 
+      case "sent":
 
-  // ==========================================
-  // CHANGE TAB
-  // ==========================================
+        return (
+          <SentRequests />
+        );
 
-  const handleTabChange =
-    (
-      tab
-    ) => {
+      case "blocked":
 
-      // Close active conversation
+        return (
+          <BlockedUsers />
+        );
 
-      setSelectedChatUser(
-        null
-      );
+      case "connected":
 
-      setActiveTab(
-        tab
-      );
-
-    };
-
-
-  // ==========================================
-  // RENDER CHAT CONTENT
-  // ==========================================
-
-  const renderContent =
-    () => {
-
-      // ======================================
-      // OPEN REAL CHAT WINDOW
-      // ======================================
-
-      if (
-        selectedChatUser
-      ) {
+      default:
 
         return (
 
-          <ChatWindow
+          <ConnectedUsers
 
-            // ================================
-            // CURRENT LOGGED-IN USER
-            // ================================
+            onOpenChat={openChat}
 
-            user={
-              user
-            }
-
-            // ================================
-            // PERSON WE ARE CHATTING WITH
-            // ================================
-
-            selectedUser={
-              selectedChatUser
-            }
-
-            // ================================
-            // MOBILE BACK
-            // ================================
-
-            onBack={
-              closeChat
-            }
+            onOpenProfile={openProfile}
 
           />
 
         );
 
-      }
+    }
+
+  };
 
 
-      // ======================================
-      // CONNECTION SYSTEM TABS
-      // ======================================
-
-      switch (
-        activeTab
-      ) {
-
-        // ------------------------------------
-        // SEARCH PEOPLE
-        // ------------------------------------
-
-        case "search":
-
-          return (
-            <SearchPeople />
-          );
-
-
-        // ------------------------------------
-        // INCOMING REQUESTS
-        // ------------------------------------
-
-        case "incoming":
-
-          return (
-            <IncomingRequests />
-          );
-
-
-        // ------------------------------------
-        // SENT REQUESTS
-        // ------------------------------------
-
-        case "sent":
-
-          return (
-            <SentRequests />
-          );
-
-
-        // ------------------------------------
-        // BLOCKED USERS
-        // ------------------------------------
-
-        case "blocked":
-
-          return (
-            <BlockedUsers />
-          );
-
-
-        // ------------------------------------
-        // CONNECTED USERS
-        // ------------------------------------
-
-        case "connected":
-
-        default:
-
-          return (
-
-            <ConnectedUsers
-
-              onOpenChat={
-                openChat
-              }
-
-            />
-
-          );
-
-      }
-
-    };
-
-
-  // ==========================================
-  // AUTH LOADING / USER NOT AVAILABLE
-  // ==========================================
-
-  if (
-    !user
-  ) {
+  if (!user) {
 
     return (
 
-      <div
-        className="
-          chat-page
-        "
-      >
+      <div className="chat-page">
 
-        <div
-          className="
-            chat-empty-state
-          "
-        >
+        <div className="chat-empty-state">
 
           Loading user...
 
@@ -361,27 +337,11 @@ export default function ChatPage() {
   }
 
 
-  // ==========================================
-  // RENDER
-  // ==========================================
-
   return (
 
-    <div
-      className="
-        chat-page
-      "
-    >
+    <div className="chat-page">
 
-      {/* ====================================
-          HEADER
-      ==================================== */}
-
-      <div
-        className="
-          chat-page-header
-        "
-      >
+      <div className="chat-page-header">
 
         <div>
 
@@ -404,51 +364,21 @@ export default function ChatPage() {
 
       </div>
 
-
-      {/* ====================================
-          MAIN CHAT LAYOUT
-      ==================================== */}
-
-      <div
-        className="
-          chat-layout
-        "
-      >
-
-        {/* ==================================
-            CONNECTION SIDEBAR
-        ================================== */}
+      <div className="chat-layout">
 
         <ChatSidebar
 
-          tabs={
-            tabs
-          }
+          tabs={tabs}
 
-          activeTab={
-            activeTab
-          }
+          activeTab={activeTab}
 
-          setActiveTab={
-            handleTabChange
-          }
+          setActiveTab={handleTabChange}
 
         />
 
+        <div className="chat-content">
 
-        {/* ==================================
-            MAIN CONTENT
-        ================================== */}
-
-        <div
-          className="
-            chat-content
-          "
-        >
-
-          {
-            renderContent()
-          }
+          {renderContent()}
 
         </div>
 

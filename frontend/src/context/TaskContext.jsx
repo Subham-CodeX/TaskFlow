@@ -6,21 +6,11 @@ import {
   scheduleTaskNotification,
 } from "../services/notificationService";
 
-// ==========================
-// CREATE CONTEXT
-// ==========================
-const TaskContext = createContext();
 
-// ==========================
-// CUSTOM HOOK
-// ==========================
+const TaskContext = createContext();
 
 export const useTasks = () =>
   useContext(TaskContext);
-
-// ==========================
-// PROVIDER
-// ==========================
 
 export const TaskProvider = ({
   children,
@@ -31,9 +21,6 @@ export const TaskProvider = ({
   const [loading, setLoading] =
     useState(true);
 
-  // ==========================
-  // LOAD TASKS
-  // ==========================
 
   const loadTasks = async () => {
     try {
@@ -61,9 +48,6 @@ export const TaskProvider = ({
     loadTasks();
   }, []);
 
-  // ==========================
-  // CREATE TASK
-  // ==========================
 
   const addTask = async (
     taskData
@@ -97,9 +81,6 @@ export const TaskProvider = ({
     }
   };
 
-  // ==========================
-  // UPDATE TASK
-  // ==========================
 
   const editTask = async (
     id,
@@ -131,9 +112,6 @@ export const TaskProvider = ({
     }
   };
 
-  // ==========================
-  // DELETE TASK
-  // ==========================
 
   const removeTask =
     async (id) => {
@@ -156,9 +134,6 @@ export const TaskProvider = ({
       }
     };
 
-  // ==========================
-  // TOGGLE COMPLETE
-  // ==========================
 
   const toggleComplete =
     async (id) => {

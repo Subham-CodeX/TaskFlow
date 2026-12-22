@@ -1,7 +1,4 @@
-import {
-  FaUserCircle,
-} from "react-icons/fa";
-
+import CachedAvatar from "./CachedAvatar";
 
 export default function ConnectionUserCard({
 
@@ -21,35 +18,10 @@ export default function ConnectionUserCard({
 
       {/* USER IMAGE */}
 
-      <div
-        className="
-          connection-user-avatar
-        "
-      >
-
-        {
-          user.profileImage
-            ? (
-
-              <img
-                src={
-                  user.profileImage
-                }
-
-                alt={
-                  user.name
-                }
-              />
-
-            )
-            : (
-
-              <FaUserCircle />
-
-            )
-        }
-
-      </div>
+      <CachedAvatar
+        user={user}
+        className="connection-user-avatar"
+      />
 
 
       {/* USER INFO */}

@@ -1,8 +1,5 @@
 import * as storage from "./androidSqliteStorage";
 
-// PUBLIC API
-// ============================================
-
 const ChatStorage = {
   initialize:
     async () => {
@@ -110,10 +107,44 @@ const ChatStorage = {
       storage.clearUser(
         ownerId
       ),
-};
 
-// ============================================
-// EXPORT
-// ============================================
+  
+  getCachedConnectedUsers: (ownerId) =>
+    storage.getCachedConnectedUsers(
+      ownerId
+    ),
+
+  replaceCachedConnectedUsers: (
+    ownerId,
+    connections
+  ) =>
+    storage.replaceCachedConnectedUsers(
+      ownerId,
+      connections
+    ),
+
+  updateCachedProfileImage: (
+    ownerId,
+    userId,
+    remoteImage,
+    localImage
+  ) =>
+    storage.updateCachedProfileImage(
+      ownerId,
+      userId,
+      remoteImage,
+      localImage
+    ),
+
+  removeCachedConnectedUser: (
+    ownerId,
+    userId
+  ) =>
+    storage.removeCachedConnectedUser(
+      ownerId,
+      userId
+    ),
+
+};
 
 export default ChatStorage;

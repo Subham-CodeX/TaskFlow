@@ -1,401 +1,203 @@
 import {
-  useEffect,
   useState,
 } from "react";
 
 import {
   FaComments,
   FaBan,
+  FaWifi,
+  FaUser,
 } from "react-icons/fa";
 
 import {
-  getConnectedUsers,
   blockUser,
 } from "../../services/connectionApi";
+
+import {
+  removeCachedContact,
+  syncConnectedContacts,
+} from "../../services/contactSync";
+
+import useConnectedUsers from
+  "../../hooks/useConnectedUsers";
 
 import ConnectionUserCard from
   "./ConnectionUserCard";
 
-
 export default function ConnectedUsers({
-
   onOpenChat,
-
+  onOpenProfile,
 }) {
-
-  // =====================================
-  // STATE
-  // =====================================
-
-  const [
+  const {
+    ownerId,
     users,
-    setUsers,
-  ] =
-    useState(
-      []
-    );
-
-
-  const [
     loading,
-    setLoading,
-  ] =
-    useState(
-      true
-    );
+    error,
+    isOnline,
+  } = useConnectedUsers();
 
+  const [query, setQuery] =
+    useState("");
 
-  const [
-    actionLoading,
-    setActionLoading,
-  ] =
-    useState(
-      null
-    );
+  const [actionLoading, setActionLoading] =
+    useState(null);
 
-
-  // =====================================
-  // LOAD CONNECTED USERS
-  // =====================================
-
-  useEffect(
-    () => {
-
-      const loadUsers =
-        async () => {
-
-          try {
-
-            const data =
-              await getConnectedUsers();
-
-
-            setUsers(
-              data.users ||
-              []
-            );
-
-
-          } catch (
-            error
-          ) {
-
-            console.error(
-              error
-            );
-
-          } finally {
-
-            setLoading(
-              false
-            );
-
-          }
-
-        };
-
-
-      loadUsers();
-
-    },
-    []
+  const filteredUsers = users.filter(
+    (item) =>
+      item.user.name
+        .toLowerCase()
+        .includes(
+          query.trim().toLowerCase()
+        )
   );
 
+  const handleBlock = async (user) => {
+    if (!isOnline) return;
 
-  // =====================================
-  // BLOCK USER
-  // =====================================
+    const confirmed = window.confirm(
+      `Block ${user.name}?`
+    );
 
-  const handleBlock =
-    async (
-      connectionUser
-    ) => {
+    if (!confirmed) return;
 
-      const confirmed =
-        window.confirm(
+    try {
+      setActionLoading(user._id);
 
-          `Block ${connectionUser.name}?`
+      await blockUser(user._id);
 
-        );
-
-
-      if (
-        !confirmed
-      ) {
-
-        return;
-
-      }
-
-
-      try {
-
-        setActionLoading(
-          connectionUser._id
-        );
-
-
-        await blockUser(
-          connectionUser._id
-        );
-
-
-        // Remove blocked user
-        // from connected users list
-
-        setUsers(
-          (
-            current
-          ) =>
-            current.filter(
-              (
-                item
-              ) =>
-                item.user._id !==
-                connectionUser._id
-            )
-        );
-
-
-      } catch (
-        error
-      ) {
-
-        alert(
-
-          error.response
-            ?.data
-            ?.message ||
-          "Failed to block user"
-
-        );
-
-      } finally {
-
-        setActionLoading(
-          null
-        );
-
-      }
-
-    };
-
-
-  // =====================================
-  // OPEN CHAT
-  // =====================================
-
-  const handleOpenChat =
-    (
-      user
-    ) => {
-
-      if (
-        !onOpenChat
-      ) {
-
-        return;
-
-      }
-
-
-      onOpenChat(
-        user
+      await removeCachedContact(
+        ownerId,
+        user._id
       );
 
-    };
+      await syncConnectedContacts(
+        ownerId
+      ).catch(() => {});
 
+    } catch (error) {
+      alert(
+        error.response?.data?.message ||
+        "Failed to block user"
+      );
 
-  // =====================================
-  // LOADING STATE
-  // =====================================
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
-  if (
-    loading
-  ) {
-
+  if (loading) {
     return (
-
-      <div
-        className="
-          chat-loading
-        "
-      >
-
+      <div className="chat-loading">
         Loading connected users...
-
       </div>
-
     );
-
   }
 
-
-  // =====================================
-  // MAIN UI
-  // =====================================
-
   return (
+    <div className="chat-section">
 
-    <div
-      className="
-        chat-section
-      "
-    >
-
-      {/* ===============================
-          SECTION HEADER
-      =============================== */}
-
-      <div
-        className="
-          chat-section-header
-        "
-      >
-
+      <div className="chat-section-header">
         <div>
-
-          <h2>
-
-            Connected Users
-
-          </h2>
+          <h2>Connected Users</h2>
 
           <p>
-
-            People you can
-            securely chat with.
-
+            {users.length} saved contacts
           </p>
-
         </div>
-
       </div>
 
+      {!isOnline && (
+        <div className="chat-offline-banner">
+          <FaWifi />
 
-      {/* ===============================
-          EMPTY STATE
-      =============================== */}
+          <span>
+            Offline mode — you can open
+            saved chats and queue messages.
+          </span>
+        </div>
+      )}
 
-      {
-        users.length ===
-        0
+      {error && isOnline && (
+        <p className="chat-cache-notice">
+          {error}
+        </p>
+      )}
 
-          ? (
+      <input
+        className="chat-contact-search"
+        type="search"
+        placeholder="Search connected users..."
+        value={query}
+        onChange={(event) =>
+          setQuery(event.target.value)
+        }
+      />
 
-            <div
-              className="
-                chat-empty-state
-              "
+      {filteredUsers.length === 0 ? (
+        <div className="chat-empty-state">
+          {query
+            ? "No matching contacts."
+            : isOnline
+              ? "You have no saved connections."
+              : "No cached contacts. Connect to the internet to synchronize your contacts first."}
+        </div>
+      ) : (
+        <div className="connection-users-list">
+
+          {filteredUsers.map((item) => (
+            <ConnectionUserCard
+              key={item.user._id}
+              user={item.user}
             >
 
-              You have no connections yet.
-              Search for people to connect.
+              <button
+                type="button"
+                className="chat-user-btn"
+                onClick={() =>
+                  onOpenChat?.(item.user)
+                }
+              >
+                <FaComments />
+                Chat
+              </button>
 
-            </div>
+              <button
+                type="button"
+                className="chat-user-btn"
+                onClick={() =>
+                  onOpenProfile?.(item.user)
+                }
+              >
+                <FaUser />
+                Profile
+              </button>
 
-          )
+              <button
+                type="button"
+                className="block-btn"
+                disabled={
+                  !isOnline ||
+                  actionLoading ===
+                    item.user._id
+                }
+                onClick={() =>
+                  handleBlock(item.user)
+                }
+              >
+                <FaBan />
 
-          : (
+                {actionLoading ===
+                item.user._id
+                  ? "Blocking..."
+                  : "Block"}
+              </button>
 
-            <div
-              className="
-                connection-users-list
-              "
-            >
+            </ConnectionUserCard>
+          ))}
 
-              {
-                users.map(
-                  (
-                    item
-                  ) => (
-
-                    <ConnectionUserCard
-
-                      key={
-                        item.connectionId
-                      }
-
-                      user={
-                        item.user
-                      }
-
-                    >
-
-                      {/* ===================
-                          OPEN CHAT
-                      =================== */}
-
-                      <button
-
-                        className="
-                          chat-user-btn
-                        "
-
-                        onClick={() =>
-                          handleOpenChat(
-                            item.user
-                          )
-                        }
-
-                      >
-
-                        <FaComments />
-
-                        Chat
-
-                      </button>
-
-
-                      {/* ===================
-                          BLOCK USER
-                      =================== */}
-
-                      <button
-
-                        className="
-                          block-btn
-                        "
-
-                        disabled={
-                          actionLoading ===
-                          item.user._id
-                        }
-
-                        onClick={() =>
-                          handleBlock(
-                            item.user
-                          )
-                        }
-
-                      >
-
-                        <FaBan />
-
-                        {
-                          actionLoading ===
-                          item.user._id
-
-                            ? "Blocking..."
-
-                            : "Block"
-                        }
-
-                      </button>
-
-                    </ConnectionUserCard>
-
-                  )
-                )
-              }
-
-            </div>
-
-          )
-      }
+        </div>
+      )}
 
     </div>
-
   );
-
 }

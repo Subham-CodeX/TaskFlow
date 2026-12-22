@@ -162,6 +162,30 @@ if (!hasReplyColumn) {
       );
     `);
 
+
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS connected_users (
+        owner_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        connection_id TEXT,
+        name TEXT NOT NULL,
+        profile_image TEXT,
+        local_profile_image TEXT,
+        role TEXT,
+        bio TEXT,
+        cached_at TEXT NOT NULL,
+
+        PRIMARY KEY (owner_id, user_id)
+      );
+    `);
+
+    await db.execute(`
+      CREATE INDEX IF NOT EXISTS
+      idx_connected_users_owner
+      ON connected_users(owner_id, name);
+    `);
+
+
     return db;
   };
 
@@ -693,6 +717,14 @@ const clearUser =
         `sync:${ownerId}:%`,
       ]
     );
+
+    await runWrite(database,
+      `
+      DELETE FROM connected_users
+      WHERE owner_id = ?
+      `,
+      [String(ownerId)]
+    );
   };
 
 
@@ -790,6 +822,214 @@ const mergeMessageStatus = (
     : existingStatus;
 };
 
+const getCachedConnectedUsers = async (
+  ownerId
+) => {
+  if (!ownerId) return [];
+
+  const database =
+    await initializeDatabase();
+
+  const result = await database.query(
+    `
+      SELECT *
+      FROM connected_users
+      WHERE owner_id = ?
+      ORDER BY name COLLATE NOCASE
+    `,
+    [String(ownerId)]
+  );
+
+  return (result.values || []).map(
+    (row) => ({
+      connectionId: row.connection_id,
+
+      cachedAt: row.cached_at,
+
+      user: {
+        _id: row.user_id,
+
+        name: row.name,
+
+        profileImage:
+          row.profile_image || "",
+
+        localProfileImage:
+          row.local_profile_image || "",
+
+        role: row.role || "",
+
+        bio: row.bio || "",
+      },
+    })
+  );
+};
+
+const replaceCachedConnectedUsers = async (
+  ownerId,
+  connections
+) => {
+  if (
+    !ownerId ||
+    !Array.isArray(connections)
+  ) {
+    throw new Error(
+      "Invalid contact cache payload"
+    );
+  }
+
+  const database =
+    await initializeDatabase();
+
+  const owner = String(ownerId);
+
+  const existingContacts =
+  await getCachedConnectedUsers(owner);
+
+  const existingContactsMap = new Map(
+    existingContacts.map((connection) => [
+      String(connection.user._id),
+      connection.user,
+    ])
+  );
+
+  const cachedAt =
+    new Date().toISOString();
+
+  const statements = [
+    {
+      statement: `
+        DELETE FROM connected_users
+        WHERE owner_id = ?
+      `,
+
+      values: [owner],
+    },
+  ];
+
+  for (const connection of connections) {
+    const user = connection?.user;
+
+    const userId = String(
+      user?._id || user?.id || ""
+    );
+
+    if (!userId || userId === owner) {
+      continue;
+    }
+
+    const existingUser =
+      existingContactsMap.get(userId);
+
+    const localProfileImage =
+      user.localProfileImage ||
+      (
+        existingUser &&
+        existingUser.profileImage ===
+          (user.profileImage || "")
+          ? existingUser.localProfileImage
+          : null
+      ) ||
+      null;
+
+    statements.push({
+      statement: `
+        INSERT INTO connected_users (
+          owner_id,
+          user_id,
+          connection_id,
+          name,
+          profile_image,
+          local_profile_image,
+          role,
+          bio,
+          cached_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+
+      values: [
+        owner,
+        userId,
+        String(
+          connection.connectionId || userId
+        ),
+        user.name || "User",
+        user.profileImage || null,
+        localProfileImage,
+        user.role || null,
+        user.bio || null,
+        cachedAt,
+      ],
+    });
+  }
+
+  // Share the existing SQLite write queue with message persistence.
+
+  const operation = writeTail.then(
+    () => database.executeSet(
+      statements,
+      true
+    )
+  );
+
+  writeTail = operation.catch(() => {});
+
+  await operation;
+
+  return getCachedConnectedUsers(owner);
+};
+
+
+const updateCachedProfileImage = async (
+  ownerId,
+  userId,
+  remoteImage,
+  localImage
+) => {
+  const database =
+    await initializeDatabase();
+
+  await runWrite(
+    database,
+    `
+      UPDATE connected_users
+      SET local_profile_image = ?
+      WHERE owner_id = ?
+        AND user_id = ?
+        AND profile_image = ?
+    `,
+    [
+      localImage,
+      String(ownerId),
+      String(userId),
+      remoteImage,
+    ]
+  );
+};
+
+const removeCachedConnectedUser = async (
+  ownerId,
+  userId
+) => {
+  const database =
+    await initializeDatabase();
+
+  await runWrite(
+    database,
+    `
+      DELETE FROM connected_users
+      WHERE owner_id = ?
+        AND user_id = ?
+    `,
+    [
+      String(ownerId),
+      String(userId),
+    ]
+  );
+};
+
+
 export {
   initializeDatabase,
   saveMessage,
@@ -805,4 +1045,8 @@ export {
   clearUser,
   createConversationKey,
   mergeMessageStatus,
+  getCachedConnectedUsers,
+  replaceCachedConnectedUsers,
+  updateCachedProfileImage,
+  removeCachedConnectedUser,
 };
