@@ -11,6 +11,10 @@ const {
   markMessageRead,
 } = require("../services/messageService");
 
+const {
+  registerPresenceHandlers,
+} = require("./presenceService");
+
 
 const DELIVERY_ACK_TIMEOUT = 10000;
 
@@ -86,6 +90,7 @@ module.exports = (io) => {
 
 
     socket.join(userRoom);
+    registerPresenceHandlers(socket);
 
     console.log(
       `👤 User joined room: ${userRoom}`
