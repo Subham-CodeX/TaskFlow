@@ -1,18 +1,10 @@
 const crypto = require("crypto");
 
-// ============================================
-// GENERATE OTP
-// ============================================
-
 const generateOTP = () => {
   return crypto
     .randomInt(100000, 1000000)
     .toString();
 };
-
-// ============================================
-// OTP EXPIRY
-// ============================================
 
 const getOTPExpiry = () => {
   return new Date(
@@ -20,20 +12,12 @@ const getOTPExpiry = () => {
   );
 };
 
-// ============================================
-// HASH OTP
-// ============================================
-
 const hashOTP = (otp) => {
   return crypto
     .createHash("sha256")
     .update(otp)
     .digest("hex");
 };
-
-// ============================================
-// COMPARE OTP
-// ============================================
 
 const compareOTP = (
   otp,

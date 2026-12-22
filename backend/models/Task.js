@@ -2,9 +2,6 @@ const mongoose = require("mongoose");
 
 const TaskSchema = new mongoose.Schema(
   {
-    // ==========================
-    // OWNER
-    // ==========================
 
     userId: {
       type: mongoose.Schema.Types.ObjectId,

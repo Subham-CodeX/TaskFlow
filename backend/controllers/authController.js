@@ -20,9 +20,6 @@ const {
   getResetTokenExpiry,
 } = require("../utils/resetToken");
 
-// ============================================
-// CREATE JWT
-// ============================================
 
 const createToken = (userId) => {
   return jwt.sign(
@@ -37,9 +34,6 @@ const createToken = (userId) => {
     }
   );
 };
-// ============================================
-// PASSWORD RESET SECURITY SETTINGS
-// ============================================
 
 const PASSWORD_RESET_OTP_COOLDOWN = 60 * 1000;
 // 60 seconds
@@ -51,10 +45,6 @@ const PASSWORD_RESET_MAX_RESENDS = 5;
 // Maximum 5 OTP sends
 const PASSWORD_RESET_RESEND_WINDOW = 60 * 60 * 1000;
 // 1 hour
-
-// ============================================
-// EMAIL VERIFICATION OTP SECURITY
-// ============================================
 
 const EMAIL_VERIFICATION_OTP_COOLDOWN =
   60 * 1000;
@@ -68,10 +58,6 @@ const EMAIL_VERIFICATION_RESEND_WINDOW =
   60 * 60 * 1000;
 // 1 hour
 
-// ============================================
-// REGISTER
-// ============================================
-
 exports.register = async (
   req,
   res
@@ -84,9 +70,6 @@ exports.register = async (
       password,
     } = req.body;
 
-    // ==============================
-    // VALIDATION
-    // ==============================
 
     if (
       !name ||
@@ -111,10 +94,6 @@ exports.register = async (
     const normalizedEmail =
       email.toLowerCase().trim();
 
-    // ==============================
-    // CHECK EXISTING USER
-    // ==============================
-
     const existingUser =
       await User.findOne({
         email: normalizedEmail,
@@ -122,9 +101,6 @@ exports.register = async (
 
     if (existingUser) {
 
-      // ==================================
-      // EXISTING BUT NOT VERIFIED
-      // ==================================
 
       if (
         !existingUser.emailVerified
@@ -184,9 +160,6 @@ exports.register = async (
           false,
       });
 
-    // ==============================
-    // SEND OTP EMAIL
-    // ==============================
 
 try {
 
@@ -298,9 +271,6 @@ TaskFlow`,
     emailError
   );
 
-  // ============================================
-  // ROLLBACK USER CREATION
-  // ============================================
 
   await User.findByIdAndDelete(
     user._id
@@ -313,9 +283,6 @@ TaskFlow`,
   });
 }
 
-    // ==============================
-    // DO NOT CREATE JWT HERE
-    // ==============================
 
     res.status(201).json({
       success: true,
@@ -345,10 +312,6 @@ TaskFlow`,
     });
   }
 };
-
-// ============================================
-// VERIFY EMAIL OTP
-// ============================================
 
 exports.verifyEmail = async (
   req,
@@ -399,10 +362,6 @@ exports.verifyEmail = async (
       });
     }
 
-    // ==============================
-    // OTP EXISTS?
-    // ==============================
-
     if (
       !user.emailVerificationOTP ||
       !user.emailVerificationOTPExpires
@@ -415,10 +374,6 @@ exports.verifyEmail = async (
       });
     }
 
-    // ==============================
-    // OTP EXPIRED?
-    // ==============================
-
     if (
       user.emailVerificationOTPExpires <
       new Date()
@@ -430,10 +385,6 @@ exports.verifyEmail = async (
           "OTP has expired. Please request a new OTP.",
       });
     }
-
-    // ==============================
-    // COMPARE OTP
-    // ==============================
 
     const validOTP =
       compareOTP(
@@ -449,10 +400,6 @@ exports.verifyEmail = async (
           "Invalid OTP",
       });
     }
-
-    // ==============================
-    // VERIFY USER
-    // ==============================
 
     user.emailVerified =
       true;
@@ -503,10 +450,6 @@ exports.verifyEmail = async (
   }
 };
 
-// ============================================
-// RESEND EMAIL OTP
-// ============================================
-
 exports.resendEmailOTP = async (
   req,
   res
@@ -516,10 +459,6 @@ exports.resendEmailOTP = async (
     const {
       email,
     } = req.body;
-
-    // ==============================
-    // VALIDATION
-    // ==============================
 
     if (!email) {
       return res.status(400).json({
@@ -531,10 +470,6 @@ exports.resendEmailOTP = async (
 
     const normalizedEmail =
       email.toLowerCase().trim();
-
-    // ==============================
-    // FIND USER
-    // ==============================
 
     const user =
       await User.findOne({
@@ -555,9 +490,6 @@ exports.resendEmailOTP = async (
       });
     }
 
-    // ==============================
-    // ALREADY VERIFIED
-    // ==============================
 
     if (user.emailVerified) {
       return res.status(400).json({
@@ -566,10 +498,6 @@ exports.resendEmailOTP = async (
           "Email is already verified",
       });
     }
-
-    // ============================================
-    // CHECK RESEND WINDOW
-    // ============================================
 
     const now = new Date();
 
@@ -589,9 +517,6 @@ exports.resendEmailOTP = async (
         0;
     }
 
-    // ============================================
-    // CHECK MAX RESENDS
-    // ============================================
 
     if (
       user.emailVerificationOTPResendCount >=
@@ -623,9 +548,6 @@ exports.resendEmailOTP = async (
       });
     }
 
-    // ============================================
-    // CHECK 60 SECOND COOLDOWN
-    // ============================================
 
     if (
       user.emailVerificationOTPLastSentAt
@@ -660,9 +582,6 @@ exports.resendEmailOTP = async (
       }
     }
 
-    // ==============================
-    // GENERATE NEW OTP
-    // ==============================
 
     const otp =
       generateOTP();
@@ -683,10 +602,6 @@ exports.resendEmailOTP = async (
       1;
 
     await user.save();
-
-    // ==============================
-    // SEND EMAIL
-    // ==============================
 
     try {
 
@@ -759,10 +674,6 @@ TaskFlow`,
         emailError
       );
 
-      // ============================================
-      // ROLLBACK OTP STATE
-      // ============================================
-
       user.emailVerificationOTP = "";
       user.emailVerificationOTPExpires = null;
 
@@ -784,10 +695,6 @@ TaskFlow`,
           "Verification email could not be sent. Please try again later.",
       });
     }
-
-    // ==============================
-    // SUCCESS
-    // ==============================
 
     return res.status(200).json({
       success: true,
@@ -816,10 +723,6 @@ TaskFlow`,
   }
 };
 
-// ============================================
-// LOGIN
-// ============================================
-
 exports.login = async (
   req,
   res
@@ -845,10 +748,6 @@ exports.login = async (
     const normalizedEmail =
       email.toLowerCase().trim();
 
-    // ==============================
-    // FIND USER
-    // ==============================
-
     const user =
       await User.findOne({
         email: normalizedEmail,
@@ -861,10 +760,6 @@ exports.login = async (
           "Invalid email or password",
       });
     }
-
-    // ==============================
-    // CHECK PASSWORD
-    // ==============================
 
     const passwordMatch =
       await bcrypt.compare(
@@ -879,10 +774,6 @@ exports.login = async (
           "Invalid email or password",
       });
     }
-
-    // ==============================
-    // CHECK EMAIL VERIFICATION
-    // ==============================
 
     if (!user.emailVerified) {
 
@@ -900,16 +791,8 @@ exports.login = async (
       });
     }
 
-    // ==============================
-    // CREATE JWT
-    // ==============================
-
     const token =
       createToken(user._id);
-
-    // ==============================
-    // RESPONSE
-    // ==============================
 
     res.status(200).json({
       success: true,
@@ -942,10 +825,6 @@ exports.login = async (
     });
   }
 };
-
-// ============================================
-// GET CURRENT USER
-// ============================================
 
 exports.getMe = async (
   req,
@@ -988,17 +867,11 @@ exports.getMe = async (
   }
 };
 
-// ============================================
-// FORGOT PASSWORD
-// ============================================
 
 exports.forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
 
-    // ==============================
-    // VALIDATION
-    // ==============================
 
     if (!email) {
       return res.status(400).json({
@@ -1010,9 +883,6 @@ exports.forgotPassword = async (req, res) => {
     const normalizedEmail =
       email.toLowerCase().trim();
 
-    // ==============================
-    // FIND USER
-    // ==============================
     const user = await User.findOne({
       email: normalizedEmail,
     }).select(
@@ -1029,10 +899,6 @@ exports.forgotPassword = async (req, res) => {
         message: "No account found with this email",
       });
     }
-
-    // ============================================
-    // CHECK OTP VERIFICATION BLOCK
-    // ============================================
 
     if (
       user.passwordResetOTPBlockedUntil &&
@@ -1057,10 +923,6 @@ exports.forgotPassword = async (req, res) => {
         ),
       });
     }
-
-    // ============================================
-    // OTP SEND COOLDOWN
-    // ============================================
 
     if (user.passwordResetOTPLastSentAt) {
 
@@ -1093,10 +955,6 @@ exports.forgotPassword = async (req, res) => {
       }
     }
 
-    // ============================================
-    // RESEND WINDOW
-    // ============================================
-
     const now = new Date();
 
     if (
@@ -1116,9 +974,6 @@ exports.forgotPassword = async (req, res) => {
       user.passwordResetOTPResendCount = 0;
     }
 
-    // ============================================
-    // MAX OTP SEND LIMIT
-    // ============================================
 
     if (
       user.passwordResetOTPResendCount >=
@@ -1150,9 +1005,6 @@ exports.forgotPassword = async (req, res) => {
       });
     }
 
-    // ==============================
-    // EMAIL MUST BE VERIFIED
-    // ==============================
 
     if (!user.emailVerified) {
       return res.status(403).json({
@@ -1162,10 +1014,6 @@ exports.forgotPassword = async (req, res) => {
         needsVerification: true,
       });
     }
-
-    // ==============================
-    // GENERATE OTP
-    // ==============================
 
     const otp = generateOTP();
     const hashedOTP = hashOTP(otp);
@@ -1184,10 +1032,6 @@ exports.forgotPassword = async (req, res) => {
     user.passwordResetOTPBlockedUntil = null;
 
     await user.save();
-
-    // ==============================
-    // SEND OTP EMAIL
-    // ==============================
 
     await sendEmail({
       to: user.email,
@@ -1295,10 +1139,6 @@ TaskFlow`,
       `,
     });
 
-    // ==============================
-    // RESPONSE
-    // ==============================
-
     res.status(200).json({
       success: true,
 
@@ -1324,10 +1164,6 @@ TaskFlow`,
   }
 };
 
-// ============================================
-// VERIFY PASSWORD RESET OTP
-// ============================================
-
 exports.verifyResetOTP = async (
   req,
   res
@@ -1339,10 +1175,6 @@ exports.verifyResetOTP = async (
       otp,
     } = req.body;
 
-    // ==============================
-    // VALIDATION
-    // ==============================
-
     if (!email || !otp) {
       return res.status(400).json({
         success: false,
@@ -1353,10 +1185,6 @@ exports.verifyResetOTP = async (
 
     const normalizedEmail =
       email.toLowerCase().trim();
-
-    // ==============================
-    // FIND USER
-    // ==============================
 
     const user =
       await User.findOne({
@@ -1375,10 +1203,6 @@ exports.verifyResetOTP = async (
           "Account not found",
       });
     }
-
-    // ============================================
-    // CHECK OTP BLOCK
-    // ============================================
 
     if (
       user.passwordResetOTPBlockedUntil &&
@@ -1407,9 +1231,6 @@ exports.verifyResetOTP = async (
       });
     }
 
-    // ==============================
-    // CHECK OTP EXISTS
-    // ==============================
 
     if (
       !user.passwordResetOTP ||
@@ -1421,10 +1242,6 @@ exports.verifyResetOTP = async (
           "No password reset OTP found. Please request a new OTP.",
       });
     }
-
-    // ==============================
-    // CHECK EXPIRY
-    // ==============================
 
     if (
       user.passwordResetOTPExpires <
@@ -1446,10 +1263,6 @@ exports.verifyResetOTP = async (
       });
     }
 
-    // ==============================
-    // VERIFY OTP
-    // ==============================
-
     const validOTP =
       compareOTP(
         otp.trim(),
@@ -1460,9 +1273,6 @@ exports.verifyResetOTP = async (
 
       user.passwordResetOTPAttempts += 1;
 
-      // ========================================
-      // MAX ATTEMPTS REACHED
-      // ========================================
 
       if (
         user.passwordResetOTPAttempts >=
@@ -1508,19 +1318,12 @@ exports.verifyResetOTP = async (
       });
     }
 
-    // ==========================================
-    // OTP IS VALID
-    // ==========================================
-
     const resetToken =
       generateResetToken();
 
     const hashedResetToken =
       hashResetToken(resetToken);
 
-    // ==========================================
-    // SAVE HASHED RESET TOKEN
-    // ==========================================
 
     user.passwordResetToken =
       hashedResetToken;
@@ -1528,26 +1331,14 @@ exports.verifyResetOTP = async (
     user.passwordResetTokenExpires =
       getResetTokenExpiry();
 
-    // ==========================================
-    // INVALIDATE OTP IMMEDIATELY
-    // ==========================================
 
     user.passwordResetOTP = "";
     user.passwordResetOTPExpires = null;
-
-    // ==========================================
-    // RESET OTP SECURITY STATE
-    // ==========================================
 
     user.passwordResetOTPAttempts = 0;
     user.passwordResetOTPBlockedUntil = null;
 
     await user.save();
-
-
-    // ==========================================
-    // RETURN TEMPORARY RESET TOKEN
-    // ==========================================
 
     res.status(200).json({
       success: true,
@@ -1574,10 +1365,6 @@ exports.verifyResetOTP = async (
   }
 };
 
-// ============================================
-// RESEND PASSWORD RESET OTP
-// ============================================
-
 exports.resendResetOTP = async (
   req,
   res
@@ -1587,10 +1374,6 @@ exports.resendResetOTP = async (
     const {
       email,
     } = req.body;
-
-    // ==============================
-    // VALIDATION
-    // ==============================
 
     if (!email) {
       return res.status(400).json({
@@ -1603,9 +1386,6 @@ exports.resendResetOTP = async (
     const normalizedEmail =
       email.toLowerCase().trim();
 
-    // ==============================
-    // FIND USER
-    // ==============================
 
     const user =
       await User.findOne({
@@ -1626,10 +1406,6 @@ exports.resendResetOTP = async (
       });
     }
 
-    // ==============================
-    // EMAIL VERIFIED?
-    // ==============================
-
     if (!user.emailVerified) {
       return res.status(403).json({
         success: false,
@@ -1637,10 +1413,6 @@ exports.resendResetOTP = async (
           "Please verify your email first.",
       });
     }
-
-    // ==============================
-    // CHECK BLOCK
-    // ==============================
 
     if (
       user.passwordResetOTPBlockedUntil &&
@@ -1668,10 +1440,6 @@ exports.resendResetOTP = async (
           ),
       });
     }
-
-    // ==============================
-    // COOLDOWN
-    // ==============================
 
     if (
       user.passwordResetOTPLastSentAt
@@ -1706,10 +1474,6 @@ exports.resendResetOTP = async (
       }
     }
 
-    // ==============================
-    // RESEND WINDOW
-    // ==============================
-
     const now = new Date();
 
     if (
@@ -1726,10 +1490,6 @@ exports.resendResetOTP = async (
 
       user.passwordResetOTPResendCount = 0;
     }
-
-    // ==============================
-    // MAX RESENDS
-    // ==============================
 
     if (
       user.passwordResetOTPResendCount >=
@@ -1761,10 +1521,6 @@ exports.resendResetOTP = async (
       });
     }
 
-    // ==============================
-    // GENERATE NEW OTP
-    // ==============================
-
     const otp =
       generateOTP();
 
@@ -1795,10 +1551,6 @@ exports.resendResetOTP = async (
       null;
 
     await user.save();
-
-    // ==============================
-    // SEND EMAIL
-    // ==============================
 
     await sendEmail({
       to: user.email,
@@ -1899,10 +1651,6 @@ TaskFlow`,
       `,
     });
 
-    // ==============================
-    // RESPONSE
-    // ==============================
-
     return res.status(200).json({
       success: true,
 
@@ -1929,9 +1677,6 @@ TaskFlow`,
     });
   }
 };
-// ============================================
-// RESET PASSWORD USING TEMPORARY RESET TOKEN
-// ============================================
 
 exports.resetPassword = async (
   req,
@@ -1945,9 +1690,6 @@ exports.resetPassword = async (
       newPassword,
     } = req.body;
 
-    // ==============================
-    // VALIDATION
-    // ==============================
 
     if (
       !email ||
@@ -1972,18 +1714,10 @@ exports.resetPassword = async (
     const normalizedEmail =
       email.toLowerCase().trim();
 
-    // ==============================
-    // HASH TOKEN FROM CLIENT
-    // ==============================
-
     const hashedResetToken =
       hashResetToken(
         resetToken
       );
-
-    // ==============================
-    // FIND USER
-    // ==============================
 
     const user =
       await User.findOne({
@@ -2000,9 +1734,6 @@ exports.resetPassword = async (
       });
     }
 
-    // ==============================
-    // CHECK TOKEN EXISTS
-    // ==============================
 
     if (
       !user.passwordResetToken ||
@@ -2015,10 +1746,6 @@ exports.resetPassword = async (
           "Password reset session is invalid. Please request a new OTP.",
       });
     }
-
-    // ==============================
-    // CHECK TOKEN EXPIRY
-    // ==============================
 
     if (
       user.passwordResetTokenExpires <
@@ -2040,9 +1767,6 @@ exports.resetPassword = async (
       });
     }
 
-    // ==============================
-    // VERIFY RESET TOKEN
-    // ==============================
 
     if (
       hashedResetToken !==
@@ -2055,10 +1779,6 @@ exports.resetPassword = async (
           "Invalid password reset token.",
       });
     }
-
-    // ==============================
-    // CHECK OLD PASSWORD
-    // ==============================
 
     const samePassword =
       await bcrypt.compare(
@@ -2074,33 +1794,18 @@ exports.resetPassword = async (
       });
     }
 
-    // ==============================
-    // HASH NEW PASSWORD
-    // ==============================
-
     user.password =
       await bcrypt.hash(
         newPassword,
         12
       );
 
-    // ==========================================
-    // INVALIDATE RESET TOKEN
-    // ==========================================
 
     user.passwordResetToken = "";
 
     user.passwordResetTokenExpires = null;
 
-    // ==========================================
-    // SAVE
-    // ==========================================
-
     await user.save();
-
-    // ==============================
-    // SUCCESS
-    // ==============================
 
     res.status(200).json({
       success: true,

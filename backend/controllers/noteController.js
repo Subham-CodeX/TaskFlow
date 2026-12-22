@@ -1,10 +1,6 @@
 const Note =
   require("../models/Note");
 
-// ==============================
-// ALLOWED NOTE DATA
-// ==============================
-
 const getNoteData = (body) => ({
   title: body.title,
   content: body.content,
@@ -13,10 +9,6 @@ const getNoteData = (body) => ({
   archived: body.archived,
   favorite: body.favorite,
 });
-
-// ==============================
-// GET USER NOTES
-// ==============================
 
 const getNotes = async (
   req,
@@ -48,10 +40,6 @@ const getNotes = async (
   }
 };
 
-// ==============================
-// CREATE NOTE
-// ==============================
-
 const createNote = async (
   req,
   res
@@ -81,9 +69,6 @@ const createNote = async (
   }
 };
 
-// ==============================
-// UPDATE NOTE
-// ==============================
 
 const updateNote = async (
   req,
@@ -135,10 +120,6 @@ const updateNote = async (
 
   }
 };
-
-// ==============================
-// DELETE NOTE
-// ==============================
 
 const deleteNote = async (
   req,

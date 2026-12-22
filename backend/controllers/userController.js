@@ -2,9 +2,6 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const cloudinary =
   require("../config/cloudinary");
-// ==========================================
-// GET MY PROFILE
-// ==========================================
 
 exports.getProfile = async (req, res) => {
   try {
@@ -33,10 +30,6 @@ exports.getProfile = async (req, res) => {
   }
 };
 
-// ==========================================
-// UPDATE PROFILE
-// ==========================================
-
 exports.updateProfile = async (req, res) => {
   try {
     const {
@@ -59,9 +52,6 @@ exports.updateProfile = async (req, res) => {
       });
     }
 
-    // ==============================
-    // BASIC PROFILE
-    // ==============================
 
     if (name !== undefined) {
       user.name = name.trim();
@@ -87,9 +77,6 @@ exports.updateProfile = async (req, res) => {
       user.profileImage = profileImage;
     }
 
-    // ==============================
-    // HOBBIES
-    // ==============================
 
     if (hobbies !== undefined) {
       if (Array.isArray(hobbies)) {
@@ -104,9 +91,6 @@ exports.updateProfile = async (req, res) => {
       }
     }
 
-    // ==============================
-    // ADDRESS
-    // ==============================
 
     if (address) {
       user.address = {
@@ -137,9 +121,6 @@ exports.updateProfile = async (req, res) => {
       };
     }
 
-    // ==============================
-    // PROFILE COMPLETION
-    // ==============================
 
     user.profileComplete =
       Boolean(
@@ -176,9 +157,6 @@ exports.updateProfile = async (req, res) => {
   }
 };
 
-// ==========================================
-// CHANGE PASSWORD
-// ==========================================
 
 exports.changePassword = async (req, res) => {
   try {
@@ -269,9 +247,6 @@ exports.changePassword = async (req, res) => {
   }
 };
 
-// ==========================================
-// UPLOAD PROFILE IMAGE
-// ==========================================
 
 exports.uploadProfileImage = async (
   req,
@@ -299,10 +274,6 @@ exports.uploadProfileImage = async (
           "User not found",
       });
     }
-
-    // ==================================
-    // UPLOAD BUFFER TO CLOUDINARY
-    // ==================================
 
     const uploadToCloudinary =
       () => {
@@ -354,9 +325,6 @@ exports.uploadProfileImage = async (
     const result =
       await uploadToCloudinary();
 
-    // ==================================
-    // SAVE CLOUDINARY URL
-    // ==================================
 
     user.profileImage =
       result.secure_url;
@@ -395,9 +363,6 @@ exports.uploadProfileImage = async (
   }
 };
 
-// ==========================================
-// SEARCH USERS
-// ==========================================
 
 exports.searchUsers = async (
   req,

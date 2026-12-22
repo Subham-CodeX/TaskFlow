@@ -8,12 +8,6 @@ const User =
     "../models/User"
   );
 
-
-// ==========================================
-// HELPER
-// FIND CONNECTION BETWEEN TWO USERS
-// ==========================================
-
 const findConnection =
   async (
     userA,
@@ -36,12 +30,6 @@ const findConnection =
 
   };
 
-
-// ==========================================
-// SEND CONNECTION REQUEST
-// POST /api/connections/request/:userId
-// ==========================================
-
 exports.sendRequest =
   async (
     req,
@@ -57,10 +45,6 @@ exports.sendRequest =
         req.params.userId;
 
 
-      // ======================================
-      // Cannot connect with yourself
-      // ======================================
-
       if (
         senderId ===
         receiverId
@@ -73,11 +57,6 @@ exports.sendRequest =
         });
 
       }
-
-
-      // ======================================
-      // Check receiver exists
-      // ======================================
 
       const receiver =
         await User.findById(
@@ -94,11 +73,6 @@ exports.sendRequest =
 
       }
 
-
-      // ======================================
-      // Check existing relationship
-      // ======================================
-
       const existingConnection =
         await findConnection(
           senderId,
@@ -107,10 +81,6 @@ exports.sendRequest =
 
 
       if (existingConnection) {
-
-        // ----------------------------------
-        // Already connected
-        // ----------------------------------
 
         if (
           existingConnection.status ===
@@ -124,11 +94,6 @@ exports.sendRequest =
           });
 
         }
-
-
-        // ----------------------------------
-        // Pending request
-        // ----------------------------------
 
         if (
           existingConnection.status ===
@@ -147,11 +112,6 @@ exports.sendRequest =
 
         }
 
-
-        // ----------------------------------
-        // Blocked
-        // ----------------------------------
-
         if (
           existingConnection.status ===
           "blocked"
@@ -164,11 +124,6 @@ exports.sendRequest =
           });
 
         }
-
-
-        // ----------------------------------
-        // Previously rejected
-        // ----------------------------------
 
         if (
           existingConnection.status ===
@@ -203,10 +158,6 @@ exports.sendRequest =
 
       }
 
-
-      // ======================================
-      // Create request
-      // ======================================
 
       const connection =
         await Connection.create({
@@ -247,12 +198,6 @@ exports.sendRequest =
     }
 
   };
-
-
-// ==========================================
-// GET INCOMING REQUESTS
-// GET /api/connections/requests/incoming
-// ==========================================
 
 exports.getIncomingRequests =
   async (
@@ -306,12 +251,6 @@ exports.getIncomingRequests =
 
   };
 
-
-// ==========================================
-// GET SENT REQUESTS
-// GET /api/connections/requests/sent
-// ==========================================
-
 exports.getSentRequests =
   async (
     req,
@@ -363,12 +302,6 @@ exports.getSentRequests =
     }
 
   };
-
-
-// ==========================================
-// ACCEPT REQUEST
-// PUT /api/connections/:id/accept
-// ==========================================
 
 exports.acceptRequest =
   async (
@@ -453,12 +386,6 @@ exports.acceptRequest =
 
   };
 
-
-// ==========================================
-// REJECT REQUEST
-// PUT /api/connections/:id/reject
-// ==========================================
-
 exports.rejectRequest =
   async (
     req,
@@ -522,11 +449,6 @@ exports.rejectRequest =
 
   };
 
-
-// ==========================================
-// GET CONNECTED USERS
-// GET /api/connections
-// ==========================================
 
 exports.getConnectedUsers =
   async (
@@ -629,12 +551,6 @@ exports.getConnectedUsers =
     }
 
   };
-
-
-// ==========================================
-// BLOCK USER
-// PUT /api/connections/block/:userId
-// ==========================================
 
 exports.blockUser =
   async (
@@ -744,11 +660,6 @@ exports.blockUser =
   };
 
 
-// ==========================================
-// UNBLOCK USER
-// DELETE /api/connections/block/:userId
-// ==========================================
-
 exports.unblockUser =
   async (
     req,
@@ -832,12 +743,6 @@ exports.unblockUser =
     }
 
   };
-
-
-// ==========================================
-// GET BLOCKED USERS
-// GET /api/connections/blocked
-// ==========================================
 
 exports.getBlockedUsers =
   async (

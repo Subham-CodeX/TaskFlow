@@ -4,10 +4,6 @@ const brevo = new BrevoClient({
   apiKey: process.env.BREVO_API_KEY,
 });
 
-// ============================================
-// SEND EMAIL
-// ============================================
-
 const sendEmail = async ({
   to,
   name,

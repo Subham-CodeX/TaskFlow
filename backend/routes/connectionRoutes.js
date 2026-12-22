@@ -32,29 +32,14 @@ const {
   );
 
 
-// ==========================================
-// ALL CONNECTION ROUTES REQUIRE LOGIN
-// ==========================================
-
 router.use(
   protect
 );
-
-
-// ==========================================
-// GET CONNECTED USERS
-// GET /api/connections
-// ==========================================
 
 router.get(
   "/",
   getConnectedUsers
 );
-
-
-// ==========================================
-// REQUESTS
-// ==========================================
 
 router.post(
   "/request/:userId",
@@ -73,11 +58,6 @@ router.get(
   getSentRequests
 );
 
-
-// ==========================================
-// ACCEPT / REJECT
-// ==========================================
-
 router.put(
   "/:id/accept",
   acceptRequest
@@ -88,11 +68,6 @@ router.put(
   "/:id/reject",
   rejectRequest
 );
-
-
-// ==========================================
-// BLOCK USERS
-// ==========================================
 
 router.get(
   "/blocked",

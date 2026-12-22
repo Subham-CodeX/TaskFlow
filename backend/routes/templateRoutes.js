@@ -28,10 +28,6 @@ const {
   );
 
 
-// ==========================================
-// EVERY TEMPLATE ROUTE REQUIRES LOGIN
-// ==========================================
-
 router.use(
   protect
 );

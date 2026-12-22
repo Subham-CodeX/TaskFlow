@@ -1,10 +1,6 @@
 const mongoose = require("mongoose");
 const Task = require("../models/Task");
 
-// ==============================
-// ALLOWED TASK FIELDS
-// ==============================
-
 const getTaskData = (body) => {
 
   const data = {};
@@ -59,10 +55,6 @@ const getTaskData = (body) => {
   return data;
 };
 
-// ==============================
-// CREATE TASK
-// ==============================
-
 exports.createTask = async (req, res) => {
   try {
 
@@ -84,10 +76,6 @@ exports.createTask = async (req, res) => {
 
   }
 };
-
-// ==============================
-// CREATE TEMPLATE
-// ==============================
 
 exports.createTemplate = async (
   req,
@@ -115,9 +103,6 @@ exports.createTemplate = async (
   }
 };
 
-// ==============================
-// GET USER TASKS
-// ==============================
 
 exports.getTasks = async (
   req,
@@ -144,10 +129,6 @@ exports.getTasks = async (
   }
 };
 
-// ==============================
-// UPDATE TASK
-// ==============================
-
 exports.updateTask = async (
   req,
   res
@@ -155,10 +136,6 @@ exports.updateTask = async (
   try {
 
     const { id } = req.params;
-
-    // ==========================
-    // VALIDATE ID
-    // ==========================
 
     if (
       !mongoose.Types.ObjectId.isValid(id)
@@ -168,16 +145,10 @@ exports.updateTask = async (
       });
     }
 
-    // ==========================
-    // BUILD UPDATE DATA
-    // ==========================
 
     const updateData =
       getTaskData(req.body);
 
-    // ==========================
-    // COMPLETED
-    // ==========================
 
     if (
       typeof req.body.completed ===
@@ -187,9 +158,6 @@ exports.updateTask = async (
         req.body.completed;
     }
 
-    // ==========================
-    // UPDATE ONLY USER'S TASK
-    // ==========================
 
     const task =
       await Task.findOneAndUpdate(
@@ -211,9 +179,6 @@ exports.updateTask = async (
         }
       );
 
-    // ==========================
-    // NOT FOUND
-    // ==========================
 
     if (!task) {
       return res.status(404).json({
@@ -221,9 +186,6 @@ exports.updateTask = async (
       });
     }
 
-    // ==========================
-    // SUCCESS
-    // ==========================
 
     res.status(200).json(task);
 
@@ -241,9 +203,6 @@ exports.updateTask = async (
   }
 };
 
-// ==============================
-// DELETE TASK
-// ==============================
 
 exports.deleteTask = async (
   req,
@@ -295,9 +254,6 @@ exports.deleteTask = async (
   }
 };
 
-// ==============================
-// GET USER TEMPLATES
-// ==============================
 
 exports.getTemplates = async (
   req,
@@ -327,9 +283,6 @@ exports.getTemplates = async (
   }
 };
 
-// ==============================
-// DELETE TEMPLATE
-// ==============================
 
 exports.deleteTemplate = async (
   req,
@@ -380,10 +333,6 @@ exports.deleteTemplate = async (
 
   }
 };
-
-// ==============================
-// UPDATE TEMPLATE
-// ==============================
 
 exports.updateTemplate = async (
   req,
@@ -442,10 +391,6 @@ exports.updateTemplate = async (
 
   }
 };
-
-// ==============================
-// USE TEMPLATE
-// ==============================
 
 exports.useTemplate = async (
   req,

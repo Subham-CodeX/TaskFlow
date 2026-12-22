@@ -47,9 +47,6 @@ const connectionSchema =
     }
   );
 
-// ==========================================
-// Prevent duplicate connection records
-// ==========================================
 
 connectionSchema.index(
   {
