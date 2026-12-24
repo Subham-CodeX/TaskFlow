@@ -28,3 +28,8 @@ pnpm-debug.log*
 # OS
 .DS_Store
 Thumbs.db
+
+# Firebase configuration and credentials
+google-services.json
+firebase-service-account.json
+*firebase-adminsdk*.json
