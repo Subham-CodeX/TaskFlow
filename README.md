@@ -1,4 +1,4 @@
-# TaskFlow (a Digital Android app)
+# TaskFlow (A Digital Android app)
 
 **Organize your day. Track your progress. Stay connected.**
 
