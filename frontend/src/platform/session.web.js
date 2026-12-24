@@ -8,3 +8,6 @@ export const connectSocket = () => {
 export const disconnectSocket = () => {
   return null;
 };
+
+export const revokePushRegistration =
+  async () => {};

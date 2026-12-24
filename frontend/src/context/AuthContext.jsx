@@ -23,6 +23,7 @@ import {
 import {
   connectSocket,
   disconnectSocket,
+  revokePushRegistration,
 } from "@taskflow/session";
 
 console.warn(
@@ -54,12 +55,34 @@ export function AuthProvider({ children }) {
     initialized,
   } = useAppLifecycle();
 
+  
   const logout = useCallback(async () => {
+
+    const logoutToken = getAuthToken();
+
+    const logoutSession = getCachedSession();
+
+    const logoutOwnerId =
+      logoutSession?.userId;
+
     generationRef.current += 1;
 
     requestRef.current?.controller.abort();
 
     requestRef.current = null;
+
+    // Revoke FCM push notification registration.
+
+    const pushCleanup =
+      revokePushRegistration(
+        logoutToken,
+        logoutOwnerId
+      ).catch((error) => {
+        console.warn(
+          "[FCM] Push registration cleanup failed:",
+          error
+        );
+      });
 
     disconnectSocket();
 
@@ -71,8 +94,15 @@ export function AuthProvider({ children }) {
 
     setLoading(false);
 
-    await clearing;
+    // Complete both cleanup operations independently.
+
+    await Promise.allSettled([
+      clearing,
+      pushCleanup,
+    ]);
+
   }, []);
+
 
   const verifySession = useCallback(() => {
     const token = getAuthToken();

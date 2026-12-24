@@ -15,3 +15,7 @@ export const chatEnabled =
 export {
   FaComments as ChatIcon,
 } from "react-icons/fa";
+
+export {
+  default as NotificationNavigationBridge,
+} from "../components/chat/NotificationNavigationBridge";

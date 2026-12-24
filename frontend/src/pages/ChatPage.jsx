@@ -1,5 +1,5 @@
+
 import {
-  useEffect,
   useState,
 } from "react";
 
@@ -11,6 +11,10 @@ import {
   FaBan,
   FaComments,
 } from "react-icons/fa";
+
+import {
+  useSearchParams,
+} from "react-router-dom";
 
 import {
   useAuth,
@@ -46,12 +50,68 @@ import useConnectedUsers from
 import "../styles/chat.css";
 
 
+const getContactId = (contact) =>
+  String(
+    contact?._id ||
+    contact?.id ||
+    ""
+  );
+
 export default function ChatPage() {
 
   const {
     user,
     isOnline,
   } = useAuth();
+
+  const ownerId = getContactId(user);
+
+  if (!user || !ownerId) {
+
+    return (
+
+      <div className="chat-page">
+
+        <div className="chat-empty-state">
+
+          Loading user...
+
+        </div>
+
+      </div>
+
+    );
+
+  }
+
+  return (
+
+    <ChatPageContent
+
+      key={ownerId}
+
+      user={user}
+
+      isOnline={isOnline}
+
+    />
+
+  );
+
+}
+
+function ChatPageContent({
+  user,
+  isOnline,
+}) {
+
+  const [
+    searchParams,
+    setSearchParams,
+  ] = useSearchParams();
+
+  const notificationContactId =
+    searchParams.get("contact");
 
   const [
     activeTab,
@@ -68,26 +128,74 @@ export default function ChatPage() {
     setSelectedProfile,
   ] = useState(null);
 
+
   const {
     users: cachedContacts,
   } = useConnectedUsers();
 
-  const ownerId = String(
-    user?._id ||
-    user?.id ||
-    ""
-  );
+  const notificationContact =
+    notificationContactId
+
+      ? (cachedContacts || []).find(
+          (item) =>
+            getContactId(item?.user) ===
+            notificationContactId
+        )?.user || null
+
+      : null;
 
 
-  useEffect(() => {
+  // Notification navigation takes priority
+  // over the previously selected conversation.
 
-    setSelectedChatUser(null);
+  const effectiveChatUser =
+    notificationContactId
 
-    setSelectedProfile(null);
+      ? notificationContact
 
-    setActiveTab("connected");
+      : selectedChatUser;
 
-  }, [ownerId]);
+
+  const effectiveActiveTab =
+    notificationContactId
+
+      ? "connected"
+
+      : activeTab;
+
+
+  const effectiveProfile =
+    notificationContactId
+
+      ? null
+
+      : selectedProfile;
+
+
+  const clearNotificationContact = () => {
+
+    if (!notificationContactId) {
+      return;
+    }
+
+    setSearchParams(
+      (previous) => {
+
+        const next =
+          new URLSearchParams(previous);
+
+        next.delete("contact");
+
+        return next;
+
+      },
+
+      {
+        replace: true,
+      }
+    );
+
+  };
 
 
   const resolveContact = (contact) => {
@@ -96,11 +204,15 @@ export default function ChatPage() {
       return null;
     }
 
-    const cached = (cachedContacts || []).find(
-      (item) =>
-        String(item?.user?._id) ===
-        String(contact._id || contact.id)
-    );
+    const contactId =
+      getContactId(contact);
+
+    const cached =
+      (cachedContacts || []).find(
+        (item) =>
+          getContactId(item?.user) ===
+          contactId
+      );
 
     return cached?.user || contact;
 
@@ -113,17 +225,30 @@ export default function ChatPage() {
       return;
     }
 
+    // Preserve the current conversation
+    // when opening its user profile.
+
+    if (effectiveChatUser) {
+
+      setSelectedChatUser(
+        effectiveChatUser
+      );
+
+    }
+
+    setActiveTab("connected");
+
     setSelectedProfile(contact);
 
-  };
+    clearNotificationContact();
 
+  };
 
   const closeProfile = () => {
 
     setSelectedProfile(null);
 
   };
-
 
   const tabs = [
 
@@ -169,26 +294,21 @@ export default function ChatPage() {
 
   ];
 
-
   const openChat = (selectedUser) => {
 
     if (!selectedUser) {
       return;
     }
 
-    console.log(
-      "💬 Opening chat with:",
-      selectedUser
-    );
-
-    // Close the profile before opening chat.
-
     setSelectedProfile(null);
 
     setSelectedChatUser(selectedUser);
 
-  };
+    setActiveTab("connected");
 
+    clearNotificationContact();
+
+  };
 
   const closeChat = () => {
 
@@ -196,45 +316,45 @@ export default function ChatPage() {
 
     setSelectedProfile(null);
 
-  };
+    setActiveTab("connected");
 
+    clearNotificationContact();
+
+  };
 
   const handleTabChange = (tab) => {
 
-    // Prevent opening server-dependent
-    // connection tabs while offline.
+    // Preserve existing offline restrictions.
 
-    if (!isOnline && tab !== "connected") {
-
+    if (
+      !isOnline &&
+      tab !== "connected"
+    ) {
       return;
-
     }
-
-    // Close the active profile.
 
     setSelectedProfile(null);
 
-    // Close the active conversation.
-
     setSelectedChatUser(null);
-
-    // Change the active sidebar tab.
 
     setActiveTab(tab);
 
-  };
+    clearNotificationContact();
 
+  };
 
   const renderContent = () => {
 
-    if (selectedProfile) {
+    if (effectiveProfile) {
 
       return (
 
         <ChatUserProfile
 
           user={
-            resolveContact(selectedProfile)
+            resolveContact(
+              effectiveProfile
+            )
           }
 
           isOnline={isOnline}
@@ -249,7 +369,7 @@ export default function ChatPage() {
 
     }
 
-    if (selectedChatUser) {
+    if (effectiveChatUser) {
 
       return (
 
@@ -258,7 +378,9 @@ export default function ChatPage() {
           user={user}
 
           selectedUser={
-            resolveContact(selectedChatUser)
+            resolveContact(
+              effectiveChatUser
+            )
           }
 
           onBack={closeChat}
@@ -271,7 +393,41 @@ export default function ChatPage() {
 
     }
 
-    switch (activeTab) {
+    if (
+      notificationContactId &&
+      !notificationContact
+    ) {
+
+      return (
+
+        <div className="chat-empty-state">
+
+          <p>
+
+            Waiting for the contact
+            to become available...
+
+          </p>
+
+          <button
+
+            type="button"
+
+            onClick={closeChat}
+
+          >
+
+            Back to Connected Users
+
+          </button>
+
+        </div>
+
+      );
+
+    }
+
+    switch (effectiveActiveTab) {
 
       case "search":
 
@@ -297,8 +453,6 @@ export default function ChatPage() {
           <BlockedUsers />
         );
 
-      case "connected":
-
       default:
 
         return (
@@ -316,26 +470,6 @@ export default function ChatPage() {
     }
 
   };
-
-
-  if (!user) {
-
-    return (
-
-      <div className="chat-page">
-
-        <div className="chat-empty-state">
-
-          Loading user...
-
-        </div>
-
-      </div>
-
-    );
-
-  }
-
 
   return (
 
@@ -370,7 +504,7 @@ export default function ChatPage() {
 
           tabs={tabs}
 
-          activeTab={activeTab}
+          activeTab={effectiveActiveTab}
 
           setActiveTab={handleTabChange}
 

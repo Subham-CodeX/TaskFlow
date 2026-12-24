@@ -46,6 +46,10 @@ import CachedAvatar from "./CachedAvatar";
 import useUserPresence from
   "../../hooks/useUserPresence";
 
+import {
+  setActiveConversation,
+} from "../../services/activeConversation";
+
 
 const normalizeMessage = (
   message
@@ -287,6 +291,24 @@ export default function ChatWindow({
     String(
       selectedUserId || ""
     );
+
+  useEffect(() => {
+    if (
+      !currentUserIdString ||
+      !selectedUserIdString
+    ) {
+      return;
+    }
+
+    return setActiveConversation(
+      currentUserIdString,
+      selectedUserIdString
+    );
+
+  }, [
+    currentUserIdString,
+    selectedUserIdString,
+  ]);
 
   const {
     online: contactOnline,

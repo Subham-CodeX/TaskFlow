@@ -12,7 +12,7 @@ import {
 import Layout from "./components/Layout";
 
 import Tasks from "./pages/Tasks";
-import { ChatPage, chatEnabled, ChatSyncBridge,} from "@taskflow/chat";
+import { ChatPage, chatEnabled, ChatSyncBridge, NotificationNavigationBridge,} from "@taskflow/chat";
 import Analytics from "./pages/Analytics";
 import Templates from "./pages/Templates";
 import Notes from "./pages/Notes";
@@ -49,6 +49,10 @@ function App() {
     <AuthProvider>
         {chatEnabled && <ChatSyncBridge />}
       <BrowserRouter>
+
+        {chatEnabled && (
+          <NotificationNavigationBridge />
+        )}
 
         <Routes>
 

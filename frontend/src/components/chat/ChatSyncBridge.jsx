@@ -18,6 +18,10 @@ import {
   startPresence,
 } from "../../services/presenceManager";
 
+import {
+  startPushNotifications,
+} from "../../services/pushNotificationManager";
+
 
 export default function ChatSyncBridge() {
   const {
@@ -75,6 +79,30 @@ export default function ChatSyncBridge() {
     };
 
   }, [ownerId, loading]);
+
+
+useEffect(() => {
+  const isAndroid =
+    Capacitor.isNativePlatform() &&
+    Capacitor.getPlatform() === "android";
+
+  if (
+    !isAndroid ||
+    loading ||
+    !ownerId
+  ) {
+    return;
+  }
+
+  const stop = startPushNotifications(
+    String(ownerId)
+  );
+
+  return () => {
+    stop();
+  };
+
+}, [ownerId, loading]);
 
 
   return null;

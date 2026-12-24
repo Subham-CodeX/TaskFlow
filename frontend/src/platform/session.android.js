@@ -16,3 +16,7 @@ export {
   connectSocket,
   disconnectSocket,
 } from "../services/socket";
+
+export {
+  revokePushRegistration,
+} from "../services/pushNotificationManager";
