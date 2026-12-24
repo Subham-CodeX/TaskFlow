@@ -8,18 +8,6 @@ import { TaskProvider } from "./context/TaskContext";
 import { TemplateProvider } from "./context/TemplateContext";
 import { NotesProvider } from "./context/NotesContext";
 
-import {
-  scheduleBackgroundSync,
-} from "./services/backgroundSync";
-
-// Temporary Stage 6A WorkManager test.
-
-if (import.meta.env.MODE === "android") {
-
-  window.taskflowTestBackgroundSync =
-    scheduleBackgroundSync;
-
-}
 
 console.warn(
   "[TASKFLOW BUILD] OFFLINE-AUTH-V3"

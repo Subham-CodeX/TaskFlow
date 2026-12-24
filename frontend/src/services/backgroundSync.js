@@ -7,7 +7,6 @@ import {
 const BackgroundSync =
   registerPlugin("BackgroundSync");
 
-
 const isAndroid = () => {
 
   return (
@@ -17,66 +16,158 @@ const isAndroid = () => {
 
 };
 
+const normalizeOwnerId = (ownerId) => {
+
+  const value =
+    String(ownerId || "");
+
+  return /^[a-fA-F0-9]{24}$/.test(value)
+    ? value
+    : null;
+
+};
+
+let operationQueue =
+  Promise.resolve();
+
+
+const queueOperation = (operation) => {
+
+  const result =
+    operationQueue.then(operation);
+
+  operationQueue =
+    result.catch(() => {});
+
+  return result;
+
+};
+
 
 export const scheduleBackgroundSync =
-  async () => {
+  async (ownerId) => {
 
     if (!isAndroid()) {
       return false;
     }
 
-    try {
+    const accountId =
+      normalizeOwnerId(ownerId);
 
-      const result =
-        await BackgroundSync.scheduleSync();
-
-      console.info(
-        "[BackgroundSync] Schedule requested"
-      );
-
-      return result?.success === true;
-
-    } catch (error) {
-
-      console.warn(
-        "[BackgroundSync] Scheduling failed",
-        error?.message
-      );
-
+    if (!accountId) {
       return false;
-
     }
+
+    return queueOperation(async () => {
+
+      try {
+
+        const result =
+          await BackgroundSync.scheduleSync({
+
+            ownerId: accountId,
+
+          });
+
+        console.info(
+          "[BackgroundSync] Account sync scheduled"
+        );
+
+        return result?.success === true;
+
+      } catch (error) {
+
+        console.warn(
+          "[BackgroundSync] Scheduling failed",
+          error?.message
+        );
+
+        return false;
+
+      }
+
+    });
+
+  };
+
+export const cancelBackgroundSync =
+  async (ownerId) => {
+
+    if (!isAndroid()) {
+      return false;
+    }
+
+    const accountId =
+      normalizeOwnerId(ownerId);
+
+    if (!accountId) {
+      return false;
+    }
+
+    return queueOperation(async () => {
+
+      try {
+
+        const result =
+          await BackgroundSync.cancelSync({
+
+            ownerId: accountId,
+
+          });
+
+        console.info(
+          "[BackgroundSync] Account sync cancelled"
+        );
+
+        return result?.success === true;
+
+      } catch (error) {
+
+        console.warn(
+          "[BackgroundSync] Cancellation failed",
+          error?.message
+        );
+
+        return false;
+
+      }
+
+    });
 
   };
 
 
-export const cancelBackgroundSync =
+export const cancelAllBackgroundSync =
   async () => {
 
     if (!isAndroid()) {
       return false;
     }
 
-    try {
+    return queueOperation(async () => {
 
-      const result =
-        await BackgroundSync.cancelSync();
+      try {
 
-      console.info(
-        "[BackgroundSync] Cancellation requested"
-      );
+        const result =
+          await BackgroundSync.cancelAllSync();
 
-      return result?.success === true;
+        console.info(
+          "[BackgroundSync] All chat sync cancelled"
+        );
 
-    } catch (error) {
+        return result?.success === true;
 
-      console.warn(
-        "[BackgroundSync] Cancellation failed",
-        error?.message
-      );
+      } catch (error) {
 
-      return false;
+        console.warn(
+          "[BackgroundSync] Cancellation failed",
+          error?.message
+        );
 
-    }
+        return false;
+
+      }
+
+    });
 
   };

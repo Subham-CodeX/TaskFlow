@@ -22,8 +22,17 @@ import {
   startPushNotifications,
 } from "../../services/pushNotificationManager";
 
+import {
+  scheduleBackgroundSync,
+} from "../../services/backgroundSync";
+
+import {
+  getCachedSession,
+} from "../../services/sessionStorage";
+
 
 export default function ChatSyncBridge() {
+
   const {
     user,
     loading,
@@ -34,76 +43,104 @@ export default function ChatSyncBridge() {
     user?.id ??
     null;
 
-  useEffect(() => {
-    const isAndroid =
-      Capacitor.isNativePlatform() &&
-      Capacitor.getPlatform() === "android";
-
-    if (
-      !isAndroid ||
-      loading ||
-      !ownerId
-    ) {
-      return;
-    }
-
-    const stop = startChatSync(
-      String(ownerId)
-    );
-
-    return () => {
-      stop();
-    };
-
-  }, [ownerId, loading]);
-
-  useEffect(() => {
-    const isAndroid =
-      Capacitor.isNativePlatform() &&
-      Capacitor.getPlatform() === "android";
-
-    if (
-      !isAndroid ||
-      loading ||
-      !ownerId
-    ) {
-      return;
-    }
-
-    const stop = startPresence(
-      String(ownerId)
-    );
-
-    return () => {
-      stop();
-    };
-
-  }, [ownerId, loading]);
-
-
-useEffect(() => {
   const isAndroid =
     Capacitor.isNativePlatform() &&
     Capacitor.getPlatform() === "android";
 
-  if (
-    !isAndroid ||
-    loading ||
-    !ownerId
-  ) {
-    return;
-  }
 
-  const stop = startPushNotifications(
-    String(ownerId)
-  );
+  useEffect(() => {
 
-  return () => {
-    stop();
-  };
+    if (
+      !isAndroid ||
+      loading ||
+      !ownerId
+    ) {
+      return;
+    }
 
-}, [ownerId, loading]);
+    const stop =
+      startChatSync(
+        String(ownerId)
+      );
+
+    return () => {
+      stop();
+    };
+
+  }, [isAndroid, ownerId, loading]);
+
+
+  useEffect(() => {
+
+    if (
+      !isAndroid ||
+      loading ||
+      !ownerId
+    ) {
+      return;
+    }
+
+    const stop =
+      startPresence(
+        String(ownerId)
+      );
+
+    return () => {
+      stop();
+    };
+
+  }, [isAndroid, ownerId, loading]);
+
+
+  useEffect(() => {
+
+    if (
+      !isAndroid ||
+      loading ||
+      !ownerId
+    ) {
+      return;
+    }
+
+    const stop =
+      startPushNotifications(
+        String(ownerId)
+      );
+
+    return () => {
+      stop();
+    };
+
+  }, [isAndroid, ownerId, loading]);
+
+
+  useEffect(() => {
+
+    if (
+      !isAndroid ||
+      loading ||
+      !ownerId
+    ) {
+      return;
+    }
+
+    const session =
+      getCachedSession();
+
+    if (
+      String(session?.userId) !==
+        String(ownerId)
+    ) {
+      return;
+    }
+
+    void scheduleBackgroundSync(
+      String(ownerId)
+    );
+
+  }, [isAndroid, ownerId, loading]);
 
 
   return null;
+
 }

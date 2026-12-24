@@ -162,6 +162,11 @@ public class ChatSyncWorker
         );
 
 
+        String expectedOwnerId =
+        getInputData().getString(
+                ChatSyncScheduler.OWNER_KEY
+        );
+
         NativeChatSession session =
                 NativeChatSession.read(
                         context
@@ -169,13 +174,34 @@ public class ChatSyncWorker
 
         if (session == null) {
 
-            Log.i(
-                    TAG,
-                    "[WorkManager] No valid session; outbox preserved"
-            );
+        Log.i(
+                TAG,
+                "[WorkManager] No valid session; outbox preserved"
+           );
 
             return Result.success();
         }
+
+        if (
+                expectedOwnerId == null ||
+
+                !expectedOwnerId.equals(
+                        session.ownerId
+                )
+        ) {
+
+        Log.w(
+                TAG,
+                "[WorkManager] Scheduled account mismatch; sync skipped"
+        );
+
+        return Result.success();
+        }
+
+        Log.i(
+                TAG,
+                "[WorkManager] Scheduled account validated"
+        );
 
         int sentCount = 0;
 
@@ -320,15 +346,24 @@ public class ChatSyncWorker
                 }
 
 
-                if (
-                        isStopped() ||
+                if (isStopped()) {
 
-                        !session.isCurrent(
-                                context
-                        )
-                ) {
+                   Log.i(
+                        TAG,
+                        "[WorkManager] Worker stopped before request"
+                   );
 
-                    return Result.success();
+                   return Result.retry();
+                }
+
+                if (!session.isCurrent(context)) {
+
+                   Log.i(
+                        TAG,
+                        "[WorkManager] Session changed before request"
+                   );
+
+                   return Result.success();
                 }
 
 
@@ -347,18 +382,20 @@ public class ChatSyncWorker
 
 
                     if (
+                            isStopped() ||
+
                             !session.isCurrent(
-                                    context
-                            )
-                    ) {
+                                        context
+                                )
+                        ) {
 
                         Log.i(
                                 TAG,
-                                "[WorkManager] Session changed after request"
+                                "[WorkManager] Worker cancelled or session changed after request"
                         );
 
                         return Result.success();
-                    }
+                        }
 
 
 
@@ -383,7 +420,7 @@ public class ChatSyncWorker
                     int status =
                             exception.statusCode;
 
-                    if (status == 401) {
+                    if (status == 401 || status == 403) {
 
                         Log.w(
                                 TAG,
@@ -476,21 +513,31 @@ public class ChatSyncWorker
 
                 if (sentCount > 0) {
 
-                    Log.i(
-                            TAG,
-                            "[WorkManager] More pending messages; retry scheduled"
-                    );
+                        Log.i(
+                                TAG,
+                                "[WorkManager] More pending messages; retry scheduled"
+                        );
 
-                    return Result.retry();
+                        return Result.retry();
+                }
+
+                if (getRunAttemptCount() < 3) {
+
+                        Log.w(
+                                TAG,
+                                "[WorkManager] No progress; deferred retry scheduled"
+                        );
+
+                        return Result.retry();
                 }
 
                 Log.w(
                         TAG,
-                        "[WorkManager] No progress; remaining messages preserved"
+                        "[WorkManager] Deferred retry limit reached; outbox preserved"
                 );
 
-                return Result.success();
-            }
+                    return Result.success();
+                }
 
             Log.i(
                     TAG,

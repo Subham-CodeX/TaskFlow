@@ -1,5 +1,10 @@
 package com.subham.taskflow;
 
+import android.util.Log;
+
+import androidx.core.content.ContextCompat;
+import androidx.work.Operation;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -13,6 +18,55 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class BackgroundSyncPlugin
         extends Plugin {
 
+    private static final String TAG =
+            "TaskFlowWorkManager";
+
+
+    private void completeOperation(
+            PluginCall call,
+            Operation operation,
+            String successMessage
+    ) {
+
+        operation.getResult().addListener(
+
+                () -> {
+
+                    try {
+
+                        operation.getResult().get();
+
+                        Log.i(
+                                TAG,
+                                successMessage
+                        );
+
+                        JSObject result =
+                                new JSObject();
+
+                        result.put(
+                                "success",
+                                true
+                        );
+
+                        call.resolve(result);
+
+                    } catch (Exception exception) {
+
+                        call.reject(
+                                "Background work operation failed",
+                                exception
+                        );
+                    }
+                },
+
+                ContextCompat.getMainExecutor(
+                        getContext()
+                )
+        );
+    }
+
+
     @PluginMethod
     public void scheduleSync(
             PluginCall call
@@ -20,28 +74,48 @@ public class BackgroundSyncPlugin
 
         try {
 
-            ChatSyncScheduler.schedule(
-                    getContext()
+            String ownerId =
+                    call.getString("ownerId");
+
+            NativeChatSession session =
+                    NativeChatSession.read(
+                            getContext()
+                    );
+
+            if (
+                    session == null ||
+                    ownerId == null ||
+                    !ownerId.equals(session.ownerId)
+            ) {
+
+                call.reject(
+                        "Background sync session unavailable"
+                );
+
+                return;
+            }
+
+            Operation operation =
+                    ChatSyncScheduler.schedule(
+                            getContext(),
+                            ownerId
+                    );
+
+            completeOperation(
+                    call,
+                    operation,
+                    "[WorkManager] Account sync scheduled"
             );
-
-            JSObject result =
-                    new JSObject();
-
-            result.put(
-                    "success",
-                    true
-            );
-
-            call.resolve(result);
 
         } catch (Exception exception) {
 
             call.reject(
-                    "Unable to request background sync",
+                    "Unable to schedule background sync",
                     exception
             );
         }
     }
+
 
     @PluginMethod
     public void cancelSync(
@@ -50,24 +124,53 @@ public class BackgroundSyncPlugin
 
         try {
 
-            ChatSyncScheduler.cancel(
-                    getContext()
+            String ownerId =
+                    call.getString("ownerId");
+
+            Operation operation =
+                    ChatSyncScheduler.cancel(
+                            getContext(),
+                            ownerId
+                    );
+
+            completeOperation(
+                    call,
+                    operation,
+                    "[WorkManager] Account sync cancelled"
             );
-
-            JSObject result =
-                    new JSObject();
-
-            result.put(
-                    "success",
-                    true
-            );
-
-            call.resolve(result);
 
         } catch (Exception exception) {
 
             call.reject(
                     "Unable to cancel background sync",
+                    exception
+            );
+        }
+    }
+
+
+    @PluginMethod
+    public void cancelAllSync(
+            PluginCall call
+    ) {
+
+        try {
+
+            Operation operation =
+                    ChatSyncScheduler.cancelAll(
+                            getContext()
+                    );
+
+            completeOperation(
+                    call,
+                    operation,
+                    "[WorkManager] All chat sync cancelled"
+            );
+
+        } catch (Exception exception) {
+
+            call.reject(
+                    "Unable to cancel background work",
                     exception
             );
         }

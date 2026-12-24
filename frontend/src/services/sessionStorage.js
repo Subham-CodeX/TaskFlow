@@ -1,5 +1,9 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
+import {
+  cancelBackgroundSync,
+  cancelAllBackgroundSync,
+} from "./backgroundSync";
 
 console.warn(
   "[TASKFLOW SESSION] NATIVE STORAGE LOADED"
@@ -104,6 +108,28 @@ export const saveSession = async (token, user) => {
   }
 
   const serialized = JSON.stringify(session);
+  let previousOwnerId = null;
+
+    try {
+
+      const previousRaw =
+        localStorage.getItem(
+          SESSION_KEY
+        );
+
+      if (previousRaw) {
+
+        previousOwnerId =
+          JSON.parse(previousRaw)?.userId ||
+          null;
+
+      }
+
+    } catch {
+
+      previousOwnerId = null;
+
+    }
 
   // Existing API compatibility.
   localStorage.setItem(TOKEN_KEY, token);
@@ -115,12 +141,35 @@ export const saveSession = async (token, user) => {
 
   // Native Android persistence.
   if (isAndroid) {
-    await queueStorage(() =>
-      Preferences.set({
+
+    await queueStorage(async () => {
+
+      await Preferences.set({
+
         key: SESSION_KEY,
+
         value: serialized,
-      })
-    );
+
+      });
+
+      if (
+        previousOwnerId &&
+        String(previousOwnerId) !== String(userId)
+      ) {
+        try {
+          await cancelBackgroundSync(
+            String(previousOwnerId)
+          );
+        } catch (error) {
+          console.warn(
+            "[Session] Previous background sync cancellation failed",
+            error
+          );
+        }
+      }
+
+    });
+
   }
 
   console.info("[Session] Session saved");
@@ -162,7 +211,20 @@ export const restoreSession = async () => {
 
     if (value) {
       try {
-        const session = JSON.parse(value);
+        let session;
+
+        try {
+          session = JSON.parse(value);
+        } catch (error) {
+          console.error(
+            "[Session] Invalid native session JSON",
+            error
+          );
+
+          await clearSession();
+
+          return null;
+        }
 
         if (!validateSession(session)) {
           await clearSession();
@@ -225,21 +287,83 @@ export const updateCachedUser = async (user) => {
   return saveSession(token, user);
 };
 
+
 export const clearSession = async () => {
-  localStorage.removeItem(TOKEN_KEY);
 
-  localStorage.removeItem(SESSION_KEY);
+  let previousOwnerId = null;
 
-  if (isAndroid) {
-    await queueStorage(() =>
-      Preferences.remove({
-        key: SESSION_KEY,
-      })
-    );
+  try {
+
+    const raw =
+      localStorage.getItem(
+        SESSION_KEY
+      );
+
+    if (raw) {
+
+      const previousSession =
+        JSON.parse(raw);
+
+      previousOwnerId =
+        previousSession?.userId || null;
+
+    }
+
+  } catch {
+
+    previousOwnerId = null;
+
   }
 
-  console.info("[Session] Session cleared");
+
+  localStorage.removeItem(
+    TOKEN_KEY
+  );
+
+  localStorage.removeItem(
+    SESSION_KEY
+  );
+
+  if (isAndroid) {
+
+    await queueStorage(async () => {
+
+      await Preferences.remove({
+
+        key: SESSION_KEY,
+
+      });
+
+      try {
+        if (
+          previousOwnerId &&
+          /^[a-fA-F0-9]{24}$/.test(
+            String(previousOwnerId)
+          )
+        ) {
+          await cancelBackgroundSync(
+            String(previousOwnerId)
+          );
+        } else {
+          await cancelAllBackgroundSync();
+        }
+      } catch (error) {
+        console.warn(
+          "[Session] Background sync cancellation failed",
+          error
+        );
+      }
+
+    });
+
+  }
+
+  console.info(
+    "[Session] Session cleared"
+  );
+
 };
+
 
 export const invalidateSession = (expectedToken) => {
   if (

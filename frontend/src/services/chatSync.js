@@ -8,7 +8,12 @@ import {
 
 import {
   getAuthToken,
+  getCachedSession,
 } from "./sessionStorage";
+
+import {
+  scheduleBackgroundSync,
+} from "./backgroundSync";
 
 const generateClientMessageId = () => {
   if (
@@ -34,6 +39,28 @@ export const createLocalMessage = async ({
   text,
   replyTo = null,
 }) => {
+
+  const accountId =
+    String(ownerId);
+
+  const session =
+    getCachedSession();
+
+  const sessionToken =
+    getAuthToken();
+
+  if (
+    !session ||
+    !sessionToken ||
+    String(session.userId) !== accountId
+  ) {
+
+    throw new Error(
+      "Invalid chat session"
+    );
+
+  }
+
   const clientMessageId =
     generateClientMessageId();
 
@@ -41,11 +68,12 @@ export const createLocalMessage = async ({
     new Date().toISOString();
 
   const localMessage = {
+
     messageId: null,
 
     clientMessageId,
 
-    senderId: String(ownerId),
+    senderId: accountId,
 
     receiverId: String(receiverId),
 
@@ -60,12 +88,44 @@ export const createLocalMessage = async ({
     deliveredAt: null,
 
     readAt: null,
+
   };
 
-  return ChatStorage.saveMessage(
-    ownerId,
-    localMessage
-  );
+  const savedMessage =
+    await ChatStorage.saveMessage(
+
+      accountId,
+
+      localMessage
+
+    );
+
+  const currentSession =
+    getCachedSession();
+
+  if (
+    getAuthToken() === sessionToken &&
+    String(currentSession?.userId) === accountId
+  ) {
+    try {
+      const scheduled =
+        await scheduleBackgroundSync(accountId);
+
+      if (!scheduled) {
+        console.warn(
+          "[BackgroundSync] Message saved; scheduling deferred"
+        );
+      }
+    } catch (error) {
+      console.warn(
+        "[BackgroundSync] Scheduling failed; message preserved",
+        error
+      );
+    }
+  }
+
+  return savedMessage;
+
 };
 
 
@@ -79,10 +139,19 @@ const activeSyncs = new Map();
 
 const activePendingSyncs = new Map();
 
-const assertSyncSession = (sessionToken) => {
+const assertSyncSession = (
+  sessionToken,
+  ownerId
+) => {
+  const currentSession =
+    getCachedSession();
+
   if (
     !sessionToken ||
-    getAuthToken() !== sessionToken
+    getAuthToken() !== sessionToken ||
+    !currentSession ||
+    String(currentSession.userId) !==
+      String(ownerId)
   ) {
     throw new Error(
       "Chat synchronization session changed"
@@ -109,7 +178,7 @@ export const syncConversation = ({
     const sessionToken = getAuthToken();
 
     const assertSession = () => {
-      assertSyncSession(sessionToken);
+      assertSyncSession(sessionToken, ownerId);
     };
 
     assertSession();
@@ -317,13 +386,23 @@ const sendPendingMessage = async (
   sessionToken
 ) => {
   try {
-    // Prevent sending under a changed session.
 
-    assertSyncSession(sessionToken);
+    assertSyncSession(sessionToken, ownerId);
+    const currentSession =
+      getCachedSession();
 
+    if (
+      String(currentSession?.userId) !==
+        String(ownerId) ||
 
-// A reply may depend on an original message
-// that has not reached the server yet.
+      String(localMessage.senderId) !==
+        String(ownerId)
+    ) {
+
+      return null;
+
+    }
+
 
 if (
   localMessage.replyTo &&
@@ -336,7 +415,7 @@ if (
       localMessage.replyTo.clientMessageId
     );
 
-  assertSyncSession(sessionToken);
+  assertSyncSession(sessionToken, ownerId);
 
   if (!originalMessage?.messageId) {
     // Keep the reply pending.
@@ -378,7 +457,7 @@ if (
     // Prevent processing a response belonging
     // to a previous authentication session.
 
-    assertSyncSession(sessionToken);
+    assertSyncSession(sessionToken, ownerId);
 
     if (!serverMessage) {
       throw new Error(
@@ -392,37 +471,56 @@ if (
       serverMessage
     );
 
-    assertSyncSession(sessionToken);
+    assertSyncSession(sessionToken, ownerId);
 
     return serverMessage;
 
   } catch (error) {
-    // Session changes are not message failures.
-    // Preserve the original pending record.
+    const currentSession =
+      getCachedSession();
 
     if (
       !sessionToken ||
-      getAuthToken() !== sessionToken
+      getAuthToken() !== sessionToken ||
+      String(currentSession?.userId) !==
+        String(ownerId)
     ) {
       console.warn(
-        "[ChatSync] Pending sync stopped:",
-        "Authentication session changed"
+        "[ChatSync] Pending sync stopped: session changed"
+      );
+
+      return null;
+    }
+
+    const status =
+      error?.response?.status;
+
+    const temporaryFailure =
+      !status ||
+      status === 408 ||
+      status === 429 ||
+      status >= 500;
+
+    if (
+      temporaryFailure ||
+      status === 401
+    ) {
+      console.warn(
+        "[ChatSync] Message preserved for recovery"
       );
 
       return null;
     }
 
     console.error(
-      "❌ Pending message sync failed:",
+      "[ChatSync] Pending message rejected:",
       error
     );
-
 
     await ChatStorage.updateMessage(
       ownerId,
       {
         ...localMessage,
-
         status: "failed",
       }
     );
@@ -526,7 +624,7 @@ export const syncChat = async ({
 }) => {
   const sessionToken = getAuthToken();
 
-  assertSyncSession(sessionToken);
+  assertSyncSession(sessionToken, ownerId);
 
 
   // A failed outbox must not prevent
@@ -545,7 +643,7 @@ export const syncChat = async ({
   // Prevent starting history recovery
   // under a different session.
 
-  assertSyncSession(sessionToken);
+  assertSyncSession(sessionToken, ownerId);
 
 
   const messages =
@@ -554,7 +652,7 @@ export const syncChat = async ({
       otherUserId,
     });
 
-  assertSyncSession(sessionToken);
+  assertSyncSession(sessionToken, ownerId);
 
   return {
     online: true,
