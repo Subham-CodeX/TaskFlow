@@ -37,6 +37,9 @@ const messageRoutes =
     "./routes/messageRoutes"
   );
 
+const pushRoutes =
+  require("./routes/pushRoutes");
+
 connectDB();
 
 const app =
@@ -227,11 +230,13 @@ app.use(
 );
 
 app.use(
-
   "/api/messages",
-
   messageRoutes
+);
 
+app.use(
+  "/api/push",
+  pushRoutes
 );
 
 

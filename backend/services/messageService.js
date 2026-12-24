@@ -4,6 +4,10 @@ const mongoose = require("mongoose");
 const Message = require("../models/Message");
 const Counter = require("../models/ChatSyncCounter");
 
+const {
+  notifyNewMessage,
+} = require("./pushNotificationService");
+
 const conversationKey = (a, b) =>
   [String(a), String(b)].sort().join(":");
 
@@ -413,6 +417,21 @@ const saveMessage = async ({
 
     throw error;
   }
+
+  const formattedMessage = formatMessage(
+    messageDocument
+  );
+
+  // Send FCM notification after successful persistence.
+  // Notification failure must not interrupt chat delivery.
+  void Promise.resolve()
+    .then(() => notifyNewMessage(formattedMessage))
+    .catch((error) => {
+      console.error(
+        "[FCM] Message notification failed:",
+        error
+      );
+    });
 
   return formatMessage(
     messageDocument
