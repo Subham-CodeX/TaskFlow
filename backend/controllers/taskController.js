@@ -55,27 +55,97 @@ const getTaskData = (body) => {
   return data;
 };
 
+
 exports.createTask = async (req, res) => {
   try {
+    const { clientTaskId } = req.body;
 
-    const task = await Task.create({
-      ...getTaskData(req.body),
+    const data = getTaskData(req.body);
 
+    if (
+      typeof data.title !== "string" ||
+      !data.title.trim()
+    ) {
+      return res.status(400).json({
+        message: "Task title is required",
+      });
+    }
+
+    data.title = data.title.trim();
+
+    const taskData = {
+      ...data,
       userId: req.user.id,
       completed: false,
       isTemplate: false,
-    });
+    };
 
-    res.status(201).json(task);
+
+    if (clientTaskId === undefined) {
+      const task = await Task.create(taskData);
+
+      return res.status(201).json(task);
+    }
+
+
+    if (
+      typeof clientTaskId !== "string" ||
+      !/^[a-f0-9]{24}$/.test(clientTaskId)
+    ) {
+      return res.status(400).json({
+        message: "Invalid client task ID",
+      });
+    }
+
+    const filter = {
+      _id: clientTaskId,
+      userId: req.user.id,
+      isTemplate: false,
+    };
+
+
+    const existingTask = await Task.findOne(filter);
+
+    if (existingTask) {
+      return res.status(200).json(existingTask);
+    }
+
+    try {
+      const task = await Task.create({
+        ...taskData,
+        _id: clientTaskId,
+      });
+
+      return res.status(201).json(task);
+
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+
+      const existing = await Task.findOne(filter);
+
+      if (existing) {
+        return res.status(200).json(existing);
+      }
+
+      return res.status(409).json({
+        message: "Task ID conflict",
+      });
+    }
 
   } catch (error) {
+    console.error(
+      "[Tasks] Creation failed:",
+      error.name
+    );
 
-    res.status(500).json({
-      message: error.message,
+    return res.status(500).json({
+      message: "Unable to create task",
     });
-
   }
 };
+
 
 exports.createTemplate = async (
   req,
