@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import "../styles/style.css";
 import "../styles/modal.css";
@@ -14,18 +14,23 @@ import {
   useAuth,
 } from "../context/AuthContext";
 
-import {
-  getTasks,
-  deleteTask,
-  updateTask,
-} from "../services/api";
+import { useTasks } from "../hooks/useTasks";
 
 const Tasks = () => {
-  // =========================
-  // STATES
-  // =========================
+  const { user } = useAuth();
 
-  const [tasks, setTasks] = useState([]);
+  const {
+  tasks,
+  loading,
+  syncing,
+  syncError,
+  pendingCount,
+  isOffline,
+  loadTasks,
+  syncTasks,
+  removeTask,
+  toggleComplete,
+} = useTasks();
 
   const [search, setSearch] = useState("");
 
@@ -44,41 +49,12 @@ const Tasks = () => {
   const [taskToDelete, setTaskToDelete] =
     useState(null);
 
-  const [loading, setLoading] =
-    useState(true);
-
-  // =========================
-  // LOAD TASKS
-  // =========================
 
   useEffect(() => {
-    loadTasks();
-  }, []);
+    void loadTasks();
+    void syncTasks();
+  }, [loadTasks, syncTasks]);
 
-  const {
-    user,
-  } = useAuth();
-
-  const loadTasks = async () => {
-    try {
-      setLoading(true);
-
-      const data = await getTasks();
-
-      setTasks(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error(
-        "Load Tasks Error:",
-        error
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // =========================
-  // EDIT TASK
-  // =========================
 
   const openEditModal = (task) => {
     setSelectedTask(task);
@@ -90,10 +66,6 @@ const Tasks = () => {
     setEditModalOpen(false);
   };
 
-  // =========================
-  // DELETE TASK
-  // =========================
-
   const openDeleteModal = (id) => {
     setTaskToDelete(id);
     setDeleteModalOpen(true);
@@ -104,56 +76,35 @@ const Tasks = () => {
     setDeleteModalOpen(false);
   };
 
+  
   const handleDeleteTask = async () => {
     if (!taskToDelete) return;
 
     try {
-      await deleteTask(taskToDelete);
-
-      setTasks((prev) =>
-        prev.filter(
-          (task) => task._id !== taskToDelete
-        )
-      );
+      await removeTask(taskToDelete);
 
       closeDeleteModal();
+
     } catch (error) {
-      console.error(
-        "Delete Error:",
-        error
+      console.warn(
+        "[Tasks] Delete failed",
+        error?.response?.status ?? null
       );
     }
   };
 
-  // =========================
-  // TOGGLE COMPLETE
-  // =========================
 
   const handleToggleTask = async (id) => {
-  try {
-    const currentTask = tasks.find(
-      (task) => task._id === id
-    );
+    try {
+      await toggleComplete(id);
 
-    if (!currentTask) return;
-
-    const updatedTask = await updateTask(id, {
-      completed: !currentTask.completed,
-    });
-
-    setTasks((prev) =>
-      prev.map((task) =>
-        task._id === id ? updatedTask : task
-      )
-    );
-  } catch (error) {
-    console.error("Toggle Error:", error);
-  }
+    } catch (error) {
+      console.warn(
+        "[Tasks] Completion update failed",
+        error?.response?.status ?? null
+      );
+    }
   };
-
-  // =========================
-  // SEARCH
-  // =========================
 
   const filteredTasks = tasks.filter((task) => {
     const keyword = search.toLowerCase();
@@ -284,6 +235,37 @@ const Tasks = () => {
             <div className="task-header">
               <h2>Today's Tasks</h2>
 
+
+                <div
+                  className="task-sync-status"
+                  role="status"
+                >
+                  {isOffline ? (
+                    <span className="task-sync-offline">
+                      Offline mode
+                    </span>
+                  ) : syncing ? (
+                    <span className="task-sync-progress">
+                      Synchronizing...
+                    </span>
+                  ) : syncError ? (
+                    <span className="task-sync-offline">
+                      Sync postponed
+                    </span>
+                  ) : pendingCount > 0 ? (
+                    <span className="task-sync-progress">
+                      Changes pending
+                    </span>
+                  ) : null}
+
+                  {pendingCount > 0 && (
+                    <span>
+                      {pendingCount} pending
+                    </span>
+                  )}
+                </div>
+
+
               <div className="stats">
                 <span>{totalTasks}</span> Tasks |
                 <span> {completedTasks}</span> Done
@@ -318,14 +300,11 @@ const Tasks = () => {
           </div>
         </section>
 
-        {/* Edit Modal */}
 
         <EditTaskModal
           isOpen={editModalOpen}
           onClose={closeEditModal}
           task={selectedTask}
-          tasks={tasks}
-          setTasks={setTasks}
         />
       </div>
 
@@ -337,9 +316,6 @@ const Tasks = () => {
         onClose={() =>
           setAddModalOpen(false)
         }
-        onTaskCreated={loadTasks}
-        // tasks={tasks}
-        // setTasks={setTasks}
       />
 
       {/* Delete Task */}

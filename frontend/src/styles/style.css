@@ -522,10 +522,6 @@ transform:scale(1);
 
 }
 
-/* Bottom Sheet */
-/* =========================================================
-   TASKFLOW - ADD TASK BOTTOM SHEET
-========================================================= */
 
 #taskModal {
 
@@ -536,11 +532,6 @@ transform:scale(1);
   width: 100%;
   max-width: 420px;
 
-  /*
-   * IMPORTANT:
-   * Never allow the modal to become taller
-   * than the visible mobile screen.
-   */
   max-height: calc(
     100dvh - env(safe-area-inset-top)
   );
@@ -554,29 +545,17 @@ transform:scale(1);
   box-shadow:
     0 -15px 45px rgba(0, 0, 0, .35);
 
-  /*
-   * The modal itself scrolls.
-   */
+
   overflow-y: auto;
 
   overflow-x: hidden;
 
-  /*
-   * Smooth scrolling on Android.
-   */
   -webkit-overflow-scrolling: touch;
 
   overscroll-behavior: contain;
 
-  /*
-   * Gives focused inputs some breathing room
-   * above the keyboard.
-   */
   scroll-padding-bottom: 160px;
 
-  /*
-   * Hidden initially.
-   */
   visibility: hidden;
 
   opacity: 0;
@@ -615,11 +594,6 @@ margin-bottom:20px;
   flex-direction: column;
   gap: 15px;
 
-  /*
-   * Extra space at bottom.
-   * This is especially useful when
-   * Android keyboard is open.
-   */
   padding-bottom:
     calc(
       35px +
@@ -749,10 +723,6 @@ body{
 }
 
 
-/* =====================================================
-   TASKFLOW DESKTOP LAYOUT
-===================================================== */
-
 @media (min-width: 768px) {
 
   .app {
@@ -853,15 +823,8 @@ body{
 
 }
 
-/* =========================================================
-   TASKFLOW — DESKTOP APPLICATION
-   ========================================================= */
 
 @media (min-width: 768px) {
-
-  /* =======================================================
-     MAIN HOME AREA
-     ======================================================= */
 
   .app {
     width: calc(100% - 250px);
@@ -893,10 +856,6 @@ body{
 
     box-shadow: none;
   }
-
-  /* =======================================================
-     HOME HEADER
-     ======================================================= */
 
   .hero {
     width: 100%;
@@ -931,9 +890,6 @@ body{
       rgba(0,0,0,.25);
   }
 
-  /* =========================================================
-   TASKFLOW — DESKTOP SEARCH BAR
-========================================================= */
 
 @media (min-width: 768px) {
 
@@ -952,7 +908,6 @@ body{
 
   }
 
-  /* SEARCH ICON */
 
   .app > .search-box span {
 
@@ -966,7 +921,6 @@ body{
 
   }
 
-  /* SEARCH INPUT */
 
   .app > .search-box input {
 
@@ -998,9 +952,6 @@ body{
 
 }
 
-  /* =======================================================
-     CATEGORY
-     ======================================================= */
 
   .categories {
 
@@ -1060,9 +1011,6 @@ body{
       rgba(0,0,0,.28);
   }
 
-  /* =======================================================
-     STICKY NOTE AREA
-     ======================================================= */
 
   .sticky-wrapper {
 
@@ -1118,9 +1066,6 @@ body{
     font-size: 14px;
   }
 
-  /* =======================================================
-     TASK SECTION
-     ======================================================= */
 
   .task-section {
 
@@ -1157,9 +1102,6 @@ body{
     font-size: 28px;
   }
 
-  /* =======================================================
-     TASK HEADER
-     ======================================================= */
 
   .task-header {
 
@@ -1173,9 +1115,6 @@ body{
     font-size: 14px;
   }
 
-  /* =======================================================
-     TASK GRID
-     ======================================================= */
 
   #taskList {
 
@@ -1187,9 +1126,6 @@ body{
     gap: 20px;
   }
 
-  /* =======================================================
-     TASK CARD
-     ======================================================= */
 
   .task-card {
 
@@ -1246,9 +1182,6 @@ body{
   }
 }
 
-/* =========================================================
-   LARGE DESKTOP
-   ========================================================= */
 
 @media (min-width: 1200px) {
 
@@ -1260,9 +1193,6 @@ body{
 
 }
 
-/* =========================================================
-   TASKFLOW MOBILE ADD TASK MODAL
-========================================================= */
 
 @media (max-width: 767px) {
 
@@ -1272,9 +1202,6 @@ body{
 
     max-width: none;
 
-    /*
-     * Don't occupy the entire screen unnecessarily.
-     */
     max-height:
       calc(
         100dvh -
@@ -1360,9 +1287,6 @@ body{
 
 }
 
-/* =========================================================
-   SMALL HEIGHT / KEYBOARD MODE
-========================================================= */
 
 @media (max-width: 767px) and (max-height: 750px) {
 
@@ -1407,9 +1331,6 @@ body{
 
 }
 
-/* =========================================================
-   SAVE AS TEMPLATE — MOBILE FIX
-========================================================= */
 
 #taskForm .template-option input[type="checkbox"] {
 
@@ -1452,4 +1373,27 @@ body{
   color: white;
   font-size: 15px;
   font-weight: 800;
+}
+
+.task-sync-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+.task-sync-offline {
+  color: #d97706;
+  font-weight: 600;
+}
+
+.task-sync-progress {
+  color: #8b5cf6;
+  font-weight: 600;
+}
+
+.task-sync-status:empty {
+  display: none;
 }

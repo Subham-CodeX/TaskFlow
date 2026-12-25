@@ -1,84 +1,341 @@
-import {createContext,useContext, useEffect,useState,} from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
 
-import {getTasks,createTask,updateTask,deleteTask,} from "../services/api";
+import TaskContext from "./taskContextBase";
+
+import { Capacitor } from "@capacitor/core";
+
+import { useAuth } from "./AuthContext";
+
+import {
+  getAuthToken,
+} from "../services/sessionStorage";
+
+import useAppLifecycle
+  from "../hooks/useAppLifecycle";
+
+import {
+  getLocalTasks,
+  createLocalTask,
+  updateLocalTask,
+  deleteLocalTask,
+} from "../services/taskStorage/androidTaskStorage";
+
+import {
+  synchronizeTasks,
+  taskRequest,
+  assertTaskSession,
+} from "../services/taskSync";
 
 import {
   scheduleTaskNotification,
 } from "../services/notificationService";
 
 
-const TaskContext = createContext();
+const isAndroid =
+  Capacitor.isNativePlatform() &&
+  Capacitor.getPlatform() === "android";
 
-export const useTasks = () =>
-  useContext(TaskContext);
 
-export const TaskProvider = ({
+export const TaskProvider = ({ children }) => {
+  const { user } = useAuth();
+
+  const ownerId = String(
+    user?._id || user?.id || ""
+  );
+
+  return (
+    <AccountTaskProvider
+      key={ownerId || "anonymous"}
+      ownerId={ownerId}
+    >
+      {children}
+    </AccountTaskProvider>
+  );
+};
+
+
+function AccountTaskProvider({
+  ownerId,
   children,
-}) => {
-  const [tasks, setTasks] =
-    useState([]);
+}) {
+  const [tasks, setTasks] = useState([]);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(
+    Boolean(ownerId)
+  );
+
+  const [syncing, setSyncing] =
+    useState(false);
+
+  const [syncError, setSyncError] =
+    useState(false);
+
+  const mounted = useRef(false);
+
+  const lifecycle = useAppLifecycle();
+
+  const {
+    initialized,
+    isOnline,
+    isActive,
+  } = lifecycle;
 
 
-  const loadTasks = async () => {
-    try {
-      setLoading(true);
+  const refreshLocalTasks = useCallback(
+    async () => {
+      if (!ownerId) return [];
 
-      const data =
-        await getTasks();
+      const token = getAuthToken();
 
-      setTasks(
-        Array.isArray(data)
-          ? data
-          : []
+      assertTaskSession(ownerId, token);
+
+      const data = await getLocalTasks(
+        ownerId
       );
-    } catch (error) {
-      console.error(
-        "Load Tasks Error:",
-        error
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+
+      assertTaskSession(ownerId, token);
+
+      if (mounted.current) {
+        setTasks(data);
+      }
+
+      return data;
+    },
+    [ownerId]
+  );
+
+
+  const syncTasks = useCallback(
+    async () => {
+      if (
+        !ownerId ||
+        !isAndroid ||
+        !initialized ||
+        !isOnline ||
+        !isActive
+      ) {
+        return;
+      }
+
+      const token = getAuthToken();
+
+      if (!token) return;
+
+      try {
+        assertTaskSession(ownerId, token);
+
+        if (mounted.current) {
+          setSyncing(true);
+        }
+
+        await synchronizeTasks(
+          ownerId,
+          token
+        );
+
+        await refreshLocalTasks();
+
+        if (mounted.current) {
+          setSyncError(false);
+        }
+
+      } catch (error) {
+        console.warn(
+          "[TaskContext] Sync postponed",
+          {
+            status:
+              error.response?.status ?? null,
+
+            code: error.code ?? null,
+          }
+        );
+
+        if (mounted.current) {
+          setSyncError(true);
+        }
+
+      } finally {
+        if (mounted.current) {
+          setSyncing(false);
+        }
+      }
+    },
+    [
+      ownerId,
+      initialized,
+      isOnline,
+      isActive,
+      refreshLocalTasks,
+    ]
+  );
+
+
+  const loadTasks = useCallback(
+    async () => {
+      if (!ownerId) return;
+
+      const token = getAuthToken();
+
+      try {
+        if (isAndroid) {
+          await refreshLocalTasks();
+
+        } else {
+          const data = await taskRequest(
+            ownerId,
+            token,
+            "GET",
+            "/tasks"
+          );
+
+          if (mounted.current) {
+            setTasks(
+              Array.isArray(data) ? data : []
+            );
+          }
+        }
+
+      } catch (error) {
+        console.warn(
+          "[TaskContext] Load failed",
+          error.response?.status ?? null
+        );
+
+        if (mounted.current) {
+          setSyncError(true);
+        }
+
+      } finally {
+        if (mounted.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [ownerId, refreshLocalTasks]
+  );
+
+
+  
+  useEffect(() => {
+    mounted.current = true;
+
+    const timer = ownerId
+      ? setTimeout(() => {
+          if (mounted.current) {
+            void loadTasks();
+          }
+        }, 0)
+      : null;
+
+    return () => {
+      mounted.current = false;
+
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+
+  }, [ownerId, loadTasks]);
+
 
   useEffect(() => {
-    loadTasks();
-  }, []);
-
-
-  const addTask = async (
-    taskData
-  ) => {
-    try {
-      const task =
-        await createTask({
-          ...taskData,
-
-          // Always create a Task
-          isTemplate: false,
-        });
-
-      setTasks((prev) => [
-        task,
-        ...prev,
-      ]);
-
-      await scheduleTaskNotification(
-        task
-      );
-
-      return task;
-    } catch (error) {
-      console.error(
-        "Create Task Error:",
-        error
-      );
-
-      throw error;
+    if (
+      !isAndroid ||
+      !ownerId ||
+      !initialized ||
+      !isOnline ||
+      !isActive
+    ) {
+      return;
     }
+
+    let cancelled = false;
+
+    const runSync = () => {
+      if (
+        !cancelled &&
+        mounted.current
+      ) {
+        void syncTasks();
+      }
+    };
+
+    const initialTimer = setTimeout(
+      runSync,
+      0
+    );
+
+    const retryTimer = setInterval(
+      runSync,
+      30000
+    );
+
+    return () => {
+      cancelled = true;
+
+      clearTimeout(initialTimer);
+      clearInterval(retryTimer);
+    };
+
+  }, [
+    ownerId,
+    initialized,
+    isOnline,
+    isActive,
+    syncTasks,
+  ]);
+
+
+  const addTask = async (taskData) => {
+    const token = getAuthToken();
+
+    assertTaskSession(ownerId, token);
+
+    const task = isAndroid
+
+      ? await createLocalTask(
+          ownerId,
+          taskData
+        )
+
+      : await taskRequest(
+          ownerId,
+          token,
+          "POST",
+          "/tasks",
+          taskData
+        );
+
+    assertTaskSession(ownerId, token);
+
+    if (isAndroid) {
+      await refreshLocalTasks();
+
+      void syncTasks();
+
+    } else {
+      setTasks((previous) => [
+        task,
+        ...previous,
+      ]);
+    }
+
+    // Notification failures must not undo
+    // a successfully saved task.
+
+    void scheduleTaskNotification(task)
+      .catch(() => {
+        console.warn(
+          "[Tasks] Reminder scheduling failed"
+        );
+      });
+
+    return task;
   };
 
 
@@ -86,69 +343,99 @@ export const TaskProvider = ({
     id,
     updatedData
   ) => {
-    try {
-      const updated =
-        await updateTask(
+    const token = getAuthToken();
+
+    assertTaskSession(ownerId, token);
+
+    const updated = isAndroid
+
+      ? await updateLocalTask(
+          ownerId,
           id,
+          updatedData
+        )
+
+      : await taskRequest(
+          ownerId,
+          token,
+          "PUT",
+          `/tasks/${id}`,
           updatedData
         );
 
-      setTasks((prev) =>
-        prev.map((task) =>
+    assertTaskSession(ownerId, token);
+
+    if (isAndroid) {
+      await refreshLocalTasks();
+
+      void syncTasks();
+
+    } else {
+      setTasks((previous) =>
+        previous.map((task) =>
           task._id === id
             ? updated
             : task
         )
       );
+    }
 
-      return updated;
-    } catch (error) {
-      console.error(
-        "Update Task Error:",
-        error
+    return updated;
+  };
+
+
+  const removeTask = async (id) => {
+    const token = getAuthToken();
+
+    assertTaskSession(ownerId, token);
+
+    if (isAndroid) {
+      await deleteLocalTask(
+        ownerId,
+        id
       );
 
-      throw error;
+      assertTaskSession(ownerId, token);
+
+      await refreshLocalTasks();
+
+      void syncTasks();
+
+    } else {
+      await taskRequest(
+        ownerId,
+        token,
+        "DELETE",
+        `/tasks/${id}`
+      );
+
+      setTasks((previous) =>
+        previous.filter(
+          (task) => task._id !== id
+        )
+      );
     }
   };
 
 
-  const removeTask =
-    async (id) => {
-      try {
-        await deleteTask(id);
+  const toggleComplete = async (id) => {
+    const task = tasks.find(
+      (item) => item._id === id
+    );
 
-        setTasks((prev) =>
-          prev.filter(
-            (task) =>
-              task._id !== id
-          )
-        );
-      } catch (error) {
-        console.error(
-          "Delete Task Error:",
-          error
-        );
+    if (!task) return;
 
-        throw error;
-      }
-    };
+    return editTask(id, {
+      completed: !task.completed,
+    });
+  };
 
 
-  const toggleComplete =
-    async (id) => {
-      const task =
-        tasks.find(
-          (t) => t._id === id
-        );
+  const pendingCount = tasks.filter(
+    (task) =>
+      task.syncStatus === "pending"
+  ).length;
 
-      if (!task) return;
-
-      await editTask(id, {
-        completed:
-          !task.completed,
-      });
-    };
 
   return (
     <TaskContext.Provider
@@ -156,20 +443,23 @@ export const TaskProvider = ({
         tasks,
         loading,
 
+        syncing,
+        syncError,
+        pendingCount,
+
+        isOffline: isAndroid && !isOnline,
+
         loadTasks,
+        syncTasks,
 
         addTask,
-
         editTask,
-
         removeTask,
-
         toggleComplete,
       }}
     >
       {children}
     </TaskContext.Provider>
   );
-};
+}
 
-export default TaskContext;

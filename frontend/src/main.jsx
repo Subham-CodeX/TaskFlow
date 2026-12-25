@@ -4,7 +4,6 @@ import { Toaster } from "react-hot-toast";
 import { registerSW } from "@taskflow/pwa";
 import "./index.css";
 import App from "./App.jsx";
-import { TaskProvider } from "./context/TaskContext";
 import { TemplateProvider } from "./context/TemplateContext";
 import { NotesProvider } from "./context/NotesContext";
 
@@ -38,7 +37,6 @@ async function bootstrapTaskFlow() {
     document.getElementById("root")
   ).render(
     <StrictMode>
-      <TaskProvider>
         <TemplateProvider>
           <NotesProvider>
 
@@ -51,7 +49,6 @@ async function bootstrapTaskFlow() {
 
           </NotesProvider>
         </TemplateProvider>
-      </TaskProvider>
     </StrictMode>
   );
 }

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   FaClipboardList,
   FaCheckCircle,
@@ -29,7 +28,7 @@ import StatCard from "../components/analytics/StatCard";
 
 import "../styles/analytics.css";
 
-import { getTasks } from "../services/api";
+import { useTasks } from "../hooks/useTasks";
 
 ChartJS.register(
   ArcElement,
@@ -42,45 +41,28 @@ ChartJS.register(
   Filler
 );
 
-function Analytics() {
-  const [tasks, setTasks] = useState([]);
+const Analytics = () => {
+  const { tasks } = useTasks();
 
-  const [stats, setStats] = useState({
-    total: 0,
-    completed: 0,
-    pending: 0,
-    productivity: 0,
-  });
+const completed = tasks.filter(
+  (task) => task.completed
+).length;
 
-  useEffect(() => {
-    loadTasks();
-  }, []);
+const stats = {
+  total: tasks.length,
 
-  async function loadTasks() {
-    try {
-      const data = await getTasks();
+  completed,
 
-      setTasks(data);
+  pending: tasks.length - completed,
 
-      const completed = data.filter(
-        (t) => t.completed
-      ).length;
+  productivity:
+    tasks.length === 0
+      ? 0
+      : Math.round(
+          (completed / tasks.length) * 100
+        ),
+};
 
-      setStats({
-        total: data.length,
-        completed,
-        pending: data.length - completed,
-        productivity:
-          data.length === 0
-            ? 0
-            : Math.round(
-                (completed / data.length) * 100
-              ),
-      });
-    } catch (err) {
-      console.error(err);
-    }
-  }
 
   /* ===========================
       CATEGORY COUNTS

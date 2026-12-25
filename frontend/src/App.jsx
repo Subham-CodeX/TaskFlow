@@ -15,6 +15,9 @@ import Tasks from "./pages/Tasks";
 import { ChatPage, chatEnabled, ChatSyncBridge, NotificationNavigationBridge,} from "@taskflow/chat";
 import Analytics from "./pages/Analytics";
 import Templates from "./pages/Templates";
+import {
+  TaskProvider,
+} from "./context/TaskContext";
 import Notes from "./pages/Notes";
 
 import Login from "./pages/Login";
@@ -47,6 +50,7 @@ function App() {
 
   return (
     <AuthProvider>
+       <TaskProvider>
         {chatEnabled && <ChatSyncBridge />}
       <BrowserRouter>
 
@@ -176,7 +180,7 @@ function App() {
         </Routes>
 
       </BrowserRouter>
-
+       </TaskProvider>
     </AuthProvider>
   );
 }
