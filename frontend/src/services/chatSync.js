@@ -512,9 +512,12 @@ if (
       return null;
     }
 
-    console.error(
-      "[ChatSync] Pending message rejected:",
-      error
+    console.warn(
+      "[ChatSync] Pending message rejected",
+      {
+        status: error?.response?.status ?? null,
+        code: error?.code ?? null,
+      }
     );
 
     await ChatStorage.updateMessage(
@@ -635,8 +638,11 @@ export const syncChat = async ({
 
   } catch (error) {
     console.warn(
-      "Outbox sync failed; continuing history recovery",
-      error
+      "[ChatSync] Outbox sync failed; continuing history recovery",
+      {
+        status: error?.response?.status ?? null,
+        code: error?.code ?? null,
+      }
     );
   }
 
@@ -675,9 +681,12 @@ export const syncAllPending = async (
     );
 
   } catch (error) {
-    console.error(
-      "Global pending sync failed:",
-      error
+    console.warn(
+      "[ChatSync] Global pending sync failed",
+      {
+        status: error?.response?.status ?? null,
+        code: error?.code ?? null,
+      }
     );
 
     return [];

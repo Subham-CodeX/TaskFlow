@@ -117,6 +117,64 @@ public class BackgroundSyncPlugin
     }
 
 
+@PluginMethod
+public void schedulePeriodicSync(
+        PluginCall call
+        ) {
+
+        try {
+
+                String ownerId =
+                        call.getString("ownerId");
+
+                NativeChatSession session =
+                        NativeChatSession.read(
+                                getContext()
+                        );
+
+                if (
+                        session == null ||
+
+                        ownerId == null ||
+
+                        !ownerId.equals(
+                                session.ownerId
+                        )
+                ) {
+
+                call.reject(
+                        "Periodic sync session unavailable"
+                );
+
+                return;
+                }
+
+                Operation operation =
+                        ChatSyncScheduler
+                                .schedulePeriodicRecovery(
+                                        getContext(),
+                                        ownerId
+                                );
+
+                completeOperation(
+
+                        call,
+
+                        operation,
+
+                        "[WorkManager] Periodic recovery scheduled"
+                );
+
+        } catch (Exception exception) {
+
+                call.reject(
+                        "Unable to schedule periodic recovery",
+                        exception
+                );
+        }
+        }
+
+
     @PluginMethod
     public void cancelSync(
             PluginCall call

@@ -20,6 +20,8 @@ public class ChatSyncWorker
 
     private static final int BATCH_SIZE =
             20;
+    private static final int MAX_SCAN_MESSAGES =
+           200;
 
     private static final long MAX_RUN_TIME =
             4 * 60 * 1000L;
@@ -215,25 +217,55 @@ public class ChatSyncWorker
                         )
         ) {
 
-            List<NativeChatOutbox.PendingMessage>
-                    messages =
+        String afterCreatedAt = null;
 
-                    outbox.getPendingMessages(
+        String afterLocalKey = null;
 
-                            session.ownerId,
+        int scannedCount = 0;
 
-                            BATCH_SIZE
-                    );
+        boolean reachedEnd = false;
 
-            Log.i(
-                    TAG,
+        while (
+                scannedCount < MAX_SCAN_MESSAGES
+        ) {
 
-                    "[WorkManager] Pending messages: " +
+        if (isStopped()) {
+                return Result.retry();
+        }
 
-                            messages.size()
-            );
+        if (!session.isCurrent(context)) {
+                return Result.success();
+        }
 
-            if (messages.isEmpty()) {
+        if (
+                android.os.SystemClock.elapsedRealtime()
+                        - startedAt >= MAX_RUN_TIME
+        ) {
+                return Result.retry();
+        }
+
+        List<NativeChatOutbox.PendingMessage>
+                messages =
+
+                outbox.getPendingMessagesAfter(
+
+                        session.ownerId,
+
+                        Math.min(
+                                BATCH_SIZE,
+                                MAX_SCAN_MESSAGES - scannedCount
+                        ),
+
+                        afterCreatedAt,
+
+                        afterLocalKey
+                );
+
+        if (messages.isEmpty()) {
+
+                reachedEnd = true;
+
+                if (scannedCount == 0) {
 
                 Log.i(
                         TAG,
@@ -241,7 +273,16 @@ public class ChatSyncWorker
                 );
 
                 return Result.success();
-            }
+                }
+
+                break;
+        }
+
+        Log.i(
+                TAG,
+                "[WorkManager] Pending page size: " +
+                        messages.size()
+        );
 
 
 
@@ -249,6 +290,14 @@ public class ChatSyncWorker
                     NativeChatOutbox.PendingMessage
                             message : messages
             ) {
+
+                scannedCount++;
+
+                afterCreatedAt =
+                        message.createdAt;
+
+                afterLocalKey =
+                        message.localKey;
 
                 if (isStopped()) {
 
@@ -420,7 +469,7 @@ public class ChatSyncWorker
                     int status =
                             exception.statusCode;
 
-                    if (status == 401 || status == 403) {
+                    if (status == 401 ) {
 
                         Log.w(
                                 TAG,
@@ -481,6 +530,27 @@ public class ChatSyncWorker
                     return Result.retry();
                 }
             }
+
+                if (messages.size() < BATCH_SIZE) {
+
+                reachedEnd = true;
+
+                break;
+                }
+
+                } // End of paginated outbox scan
+
+                Log.i(
+                TAG,
+
+                "[WorkManager] Scanned: " +
+
+                        scannedCount +
+
+                        ", reached end: " +
+
+                        reachedEnd
+                );
 
 
             Log.i(

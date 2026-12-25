@@ -24,6 +24,7 @@ import {
 
 import {
   scheduleBackgroundSync,
+  schedulePeriodicBackgroundSync,
 } from "../../services/backgroundSync";
 
 import {
@@ -114,32 +115,41 @@ export default function ChatSyncBridge() {
   }, [isAndroid, ownerId, loading]);
 
 
-  useEffect(() => {
+  
+useEffect(() => {
 
-    if (
-      !isAndroid ||
-      loading ||
-      !ownerId
-    ) {
-      return;
-    }
+  if (
+    !isAndroid ||
+    loading ||
+    !ownerId
+  ) {
+    return;
+  }
 
-    const session =
-      getCachedSession();
+  const session =
+    getCachedSession();
 
-    if (
-      String(session?.userId) !==
-        String(ownerId)
-    ) {
-      return;
-    }
-
-    void scheduleBackgroundSync(
+  if (
+    String(session?.userId) !==
       String(ownerId)
-    );
+  ) {
+    return;
+  }
+
+  const accountId =
+    String(ownerId);
+
+
+  void schedulePeriodicBackgroundSync(
+    accountId
+  );
+
+
+  void scheduleBackgroundSync(
+    accountId
+  );
 
   }, [isAndroid, ownerId, loading]);
-
 
   return null;
 

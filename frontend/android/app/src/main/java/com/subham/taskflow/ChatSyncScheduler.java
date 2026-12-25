@@ -7,8 +7,10 @@ import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
+import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.PeriodicWorkRequest;
 import androidx.work.Operation;
 import androidx.work.WorkManager;
 
@@ -25,6 +27,10 @@ public final class ChatSyncScheduler {
     public static final String OWNER_KEY =
             "ownerId";
 
+    public static final String RECOVERY_WORK_NAME =
+            "taskflow_chat_periodic_recovery";
+
+
     private ChatSyncScheduler() {
     }
 
@@ -36,12 +42,22 @@ public final class ChatSyncScheduler {
                 ownerId == null ||
                 !ownerId.matches("[a-fA-F0-9]{24}")
         ) {
+
             throw new IllegalArgumentException(
                     "Invalid account identifier"
             );
         }
 
         return WORK_NAME + "_" + ownerId;
+    }
+
+
+    private static String recoveryWorkName(
+            String ownerId
+    ) {
+
+        return accountWorkName(ownerId)
+                + "_periodic_recovery";
     }
 
 
@@ -95,6 +111,7 @@ public final class ChatSyncScheduler {
 
         Operation operation =
                 WorkManager
+
                         .getInstance(
                                 context.getApplicationContext()
                         )
@@ -114,6 +131,87 @@ public final class ChatSyncScheduler {
     }
 
 
+    public static Operation schedulePeriodicRecovery(
+            Context context,
+            String ownerId
+    ) {
+
+        String uniqueName =
+                recoveryWorkName(ownerId);
+
+        Constraints constraints =
+                new Constraints.Builder()
+
+                        .setRequiredNetworkType(
+                                NetworkType.CONNECTED
+                        )
+
+                        .build();
+
+        Data inputData =
+                new Data.Builder()
+
+                        .putString(
+                                OWNER_KEY,
+                                ownerId
+                        )
+
+                        .build();
+
+        PeriodicWorkRequest request =
+                new PeriodicWorkRequest.Builder(
+
+                        ChatRecoveryWorker.class,
+
+                        15,
+
+                        TimeUnit.MINUTES
+                )
+
+                        .setInitialDelay(
+                                15,
+                                TimeUnit.MINUTES
+                        )
+
+                        .setInputData(inputData)
+
+                        .setConstraints(constraints)
+
+                        .addTag(WORK_NAME)
+
+                        .addTag(RECOVERY_WORK_NAME)
+
+                        .addTag(
+                                accountWorkName(ownerId)
+                        )
+
+                        .build();
+
+        Operation operation =
+                WorkManager
+
+                        .getInstance(
+                                context.getApplicationContext()
+                        )
+
+                        .enqueueUniquePeriodicWork(
+
+                                uniqueName,
+
+                                ExistingPeriodicWorkPolicy.KEEP,
+
+                                request
+                        );
+
+        Log.i(
+                TAG,
+                "[WorkManager] Periodic recovery enqueue requested"
+        );
+
+        return operation;
+    }
+
+
     public static Operation cancel(
             Context context,
             String ownerId
@@ -125,7 +223,7 @@ public final class ChatSyncScheduler {
                         context.getApplicationContext()
                 )
 
-                .cancelUniqueWork(
+                .cancelAllWorkByTag(
                         accountWorkName(ownerId)
                 );
     }

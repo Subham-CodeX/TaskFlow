@@ -82,83 +82,135 @@ public final class NativeChatOutbox
     }
 
 
-    public List<PendingMessage> getPendingMessages(
-            String ownerId,
-            int limit
+
+public List<PendingMessage> getPendingMessages(
+        String ownerId,
+        int limit
+) {
+
+    return getPendingMessagesAfter(
+            ownerId,
+            limit,
+            null,
+            null
+    );
+}
+
+
+public List<PendingMessage> getPendingMessagesAfter(
+
+        String ownerId,
+        int limit,
+        String afterCreatedAt,
+        String afterLocalKey
+
+) {
+
+    List<PendingMessage> messages =
+            new ArrayList<>();
+
+    List<String> arguments =
+            new ArrayList<>();
+
+    arguments.add(ownerId);
+
+    arguments.add(ownerId);
+
+    String sql =
+
+            "SELECT local_key, owner_id, " +
+
+            "client_message_id, sender_id, " +
+
+            "receiver_id, text, reply_to, " +
+
+            "created_at " +
+
+            "FROM messages " +
+
+            "WHERE owner_id = ? " +
+
+            "AND sender_id = ? " +
+
+            "AND status IN ('pending', 'failed') ";
+
+    if (
+            afterCreatedAt != null &&
+            afterLocalKey != null
     ) {
 
-        List<PendingMessage> messages =
-                new ArrayList<>();
+        sql +=
 
-        String sql =
+                "AND (created_at > ? " +
 
-                "SELECT local_key, owner_id, " +
+                "OR (created_at = ? " +
 
-                "client_message_id, sender_id, " +
+                "AND local_key > ?)) ";
 
-                "receiver_id, text, reply_to, " +
+        arguments.add(afterCreatedAt);
 
-                "created_at " +
+        arguments.add(afterCreatedAt);
 
-                "FROM messages " +
-
-                "WHERE owner_id = ? " +
-
-                "AND sender_id = ? " +
-
-                "AND status IN ('pending', 'failed') " +
-
-                "ORDER BY created_at ASC, local_key ASC " +
-
-                "LIMIT ?";
-
-        try (
-                Cursor cursor =
-                        database.rawQuery(
-                                sql,
-                                new String[]{
-                                        ownerId,
-                                        ownerId,
-                                        String.valueOf(limit)
-                                }
-                        )
-        ) {
-
-            while (cursor.moveToNext()) {
-
-                PendingMessage message =
-                        new PendingMessage();
-
-                message.localKey =
-                        getString(cursor, "local_key");
-
-                message.ownerId =
-                        getString(cursor, "owner_id");
-
-                message.clientMessageId =
-                        getString(cursor, "client_message_id");
-
-                message.senderId =
-                        getString(cursor, "sender_id");
-
-                message.receiverId =
-                        getString(cursor, "receiver_id");
-
-                message.text =
-                        getString(cursor, "text");
-
-                message.replyTo =
-                        getString(cursor, "reply_to");
-
-                message.createdAt =
-                        getString(cursor, "created_at");
-
-                messages.add(message);
-            }
-        }
-
-        return messages;
+        arguments.add(afterLocalKey);
     }
+
+    sql +=
+
+            "ORDER BY created_at ASC, " +
+
+            "local_key ASC LIMIT ?";
+
+    arguments.add(
+            String.valueOf(limit)
+    );
+
+    try (
+            Cursor cursor =
+                    database.rawQuery(
+
+                            sql,
+
+                            arguments.toArray(
+                                    new String[0]
+                            )
+                    )
+    ) {
+
+        while (cursor.moveToNext()) {
+
+            PendingMessage message =
+                    new PendingMessage();
+
+            message.localKey =
+                    getString(cursor, "local_key");
+
+            message.ownerId =
+                    getString(cursor, "owner_id");
+
+            message.clientMessageId =
+                    getString(cursor, "client_message_id");
+
+            message.senderId =
+                    getString(cursor, "sender_id");
+
+            message.receiverId =
+                    getString(cursor, "receiver_id");
+
+            message.text =
+                    getString(cursor, "text");
+
+            message.replyTo =
+                    getString(cursor, "reply_to");
+
+            message.createdAt =
+                    getString(cursor, "created_at");
+
+            messages.add(message);
+        }
+    }
+
+    return messages;
+}
 
 
     public boolean isPending(

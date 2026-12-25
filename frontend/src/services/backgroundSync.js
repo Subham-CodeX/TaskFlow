@@ -171,3 +171,50 @@ export const cancelAllBackgroundSync =
     });
 
   };
+
+export const schedulePeriodicBackgroundSync =
+  async (ownerId) => {
+
+    if (!isAndroid()) {
+      return false;
+    }
+
+    const accountId =
+      normalizeOwnerId(ownerId);
+
+    if (!accountId) {
+      return false;
+    }
+
+    return queueOperation(async () => {
+
+      try {
+
+        const result =
+          await BackgroundSync.schedulePeriodicSync({
+
+            ownerId: accountId,
+
+          });
+
+        console.info(
+          "[BackgroundSync] Periodic recovery scheduled"
+        );
+
+        return result?.success === true;
+
+      } catch (error) {
+
+        console.warn(
+          "[BackgroundSync] Periodic recovery scheduling failed",
+          error?.message
+        );
+
+        return false;
+
+      }
+
+    });
+
+  };
+
