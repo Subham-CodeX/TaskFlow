@@ -11,9 +11,12 @@ import {
   FaCheck,
 } from "react-icons/fa";
 
-import { motion, AnimatePresence } from "framer-motion";
+import {
+  motion,
+  AnimatePresence,
+} from "framer-motion";
 
-import { useNotes } from "../context/NotesContext";
+import { useNotes } from "../hooks/useNotes";
 
 import "../styles/noteModal.css";
 
@@ -28,6 +31,18 @@ const NOTE_COLORS = [
   "#B2EBF2",
 ];
 
+const getDraft = (
+  title,
+  content,
+  color,
+  isPinned
+) => ({
+  title: title.trim(),
+  content: content.trim(),
+  color,
+  isPinned,
+});
+
 export default function NoteModal({
   isOpen,
   onClose,
@@ -41,17 +56,21 @@ export default function NoteModal({
 
   const isEditing = Boolean(note);
 
-  const [title, setTitle] =
-    useState("");
+  const [title, setTitle] = useState(
+    note?.title || ""
+  );
 
-  const [content, setContent] =
-    useState("");
+  const [content, setContent] = useState(
+    note?.content || ""
+  );
 
-  const [color, setColor] =
-    useState(NOTE_COLORS[0]);
+  const [color, setColor] = useState(
+    note?.color || NOTE_COLORS[0]
+  );
 
-  const [isPinned, setIsPinned] =
-    useState(false);
+  const [isPinned, setIsPinned] = useState(
+    Boolean(note?.isPinned)
+  );
 
   const [saving, setSaving] =
     useState(false);
@@ -62,186 +81,258 @@ export default function NoteModal({
   const [deleteLoading, setDeleteLoading] =
     useState(false);
 
-  const autoSaveTimer =
-    useRef(null);
+  const autoSaveTimer = useRef(null);
 
-  const initializedRef =
-    useRef(false);
+  const mounted = useRef(false);
 
-  // =========================
-  // LOAD NOTE
-  // =========================
+  const actionRunning = useRef(false);
+
+  const saveQueue = useRef(
+    Promise.resolve()
+  );
+
+  const lastSavedDraft = useRef(
+    JSON.stringify(
+      getDraft(
+        note?.title || "",
+        note?.content || "",
+        note?.color || NOTE_COLORS[0],
+        Boolean(note?.isPinned)
+      )
+    )
+  );
+
 
   useEffect(() => {
-    if (!isOpen) {
-      initializedRef.current = false;
+    mounted.current = true;
+
+    return () => {
+      mounted.current = false;
+
+      clearTimeout(
+        autoSaveTimer.current
+      );
+    };
+  }, []);
+
+
+  const persistExisting = (draft) => {
+    const serialized =
+      JSON.stringify(draft);
+
+    const operation = saveQueue.current
+      .then(async () => {
+        if (
+          serialized ===
+          lastSavedDraft.current
+        ) {
+          return;
+        }
+
+        if (!draft.content) {
+          throw new Error(
+            "Note content is required"
+          );
+        }
+
+        await editNote(
+          note._id,
+          draft
+        );
+
+        lastSavedDraft.current =
+          serialized;
+      });
+
+    saveQueue.current =
+      operation.catch(() => {});
+
+    return operation;
+  };
+
+  const scheduleAutoSave = (draft) => {
+    clearTimeout(
+      autoSaveTimer.current
+    );
+
+    if (
+      !isEditing ||
+      !draft.content ||
+      actionRunning.current
+    ) {
       return;
     }
 
-    if (note) {
-      setTitle(note.title || "");
-      setContent(note.content || "");
-      setColor(
-        note.color || NOTE_COLORS[0]
-      );
-      setIsPinned(
-        Boolean(note.isPinned)
-      );
-    } else {
-      setTitle("");
-      setContent("");
-      setColor(NOTE_COLORS[0]);
-      setIsPinned(false);
-    }
+    setSaveStatus("Unsaved changes");
 
-    setSaveStatus("");
+    autoSaveTimer.current =
+      setTimeout(async () => {
+        if (
+          !mounted.current ||
+          actionRunning.current
+        ) {
+          return;
+        }
 
-    initializedRef.current = true;
+        try {
+          setSaving(true);
 
-  }, [isOpen, note]);
+          await persistExisting(draft);
 
-  // =========================
-  // AUTO SAVE
-  // =========================
+          if (mounted.current) {
+            setSaveStatus("Saved");
+          }
 
-  useEffect(() => {
-    if (!isOpen) return;
+        } catch {
+          if (mounted.current) {
+            setSaveStatus("Save failed");
+          }
 
-    if (!isEditing) return;
+        } finally {
+          if (mounted.current) {
+            setSaving(false);
+          }
+        }
+      }, 700);
+  };
 
-    if (!initializedRef.current) {
+  const handleTitleChange = (value) => {
+    setTitle(value);
+
+    scheduleAutoSave(
+      getDraft(
+        value,
+        content,
+        color,
+        isPinned
+      )
+    );
+  };
+
+  const handleContentChange = (value) => {
+    setContent(value);
+
+    scheduleAutoSave(
+      getDraft(
+        title,
+        value,
+        color,
+        isPinned
+      )
+    );
+  };
+
+  const handleColorChange = (value) => {
+    setColor(value);
+
+    scheduleAutoSave(
+      getDraft(
+        title,
+        content,
+        value,
+        isPinned
+      )
+    );
+  };
+
+  const handlePinChange = () => {
+    const nextPinned = !isPinned;
+
+    setIsPinned(nextPinned);
+
+    scheduleAutoSave(
+      getDraft(
+        title,
+        content,
+        color,
+        nextPinned
+      )
+    );
+  };
+
+  const handleSave = async () => {
+    if (actionRunning.current) {
       return;
     }
+
+    const draft = getDraft(
+      title,
+      content,
+      color,
+      isPinned
+    );
+
+    if (!draft.content) {
+      setSaveStatus(
+        "Note content is required"
+      );
+
+      return;
+    }
+
+    actionRunning.current = true;
 
     clearTimeout(
       autoSaveTimer.current
     );
 
-    setSaveStatus(
-      "Saving..."
-    );
-
-    autoSaveTimer.current =
-      setTimeout(async () => {
-        try {
-          setSaving(true);
-
-          await editNote(
-            note._id,
-            {
-              title,
-              content,
-              color,
-              isPinned,
-            }
-          );
-
-          setSaveStatus(
-            "Saved"
-          );
-
-        } catch (error) {
-          setSaveStatus(
-            "Save failed"
-          );
-
-        } finally {
-          setSaving(false);
-        }
-      }, 700);
-
-    return () => {
-      clearTimeout(
-        autoSaveTimer.current
-      );
-    };
-
-  }, [
-    title,
-    content,
-    color,
-    isPinned,
-    isOpen,
-    isEditing,
-    note,
-  ]);
-
-  // =========================
-  // CREATE
-  // =========================
-
-  const handleCreate = async () => {
-    if (
-      !title.trim() &&
-      !content.trim()
-    ) {
-      return;
-    }
-
     try {
       setSaving(true);
 
-      await addNote({
-        title: title.trim(),
-        content: content.trim(),
-        color,
-        isPinned,
-        archived: false,
-        favorite: false,
-      });
+      if (isEditing) {
+        await persistExisting(draft);
 
-      onClose();
+      } else {
+        await addNote({
+          ...draft,
 
-    } catch (error) {
-      console.error(
-        "Create note error:",
-        error
-      );
+          archived: false,
+          favorite: false,
+        });
+      }
+
+      if (mounted.current) {
+        setSaveStatus("Saved");
+
+        onClose();
+      }
+
+    } catch {
+      if (mounted.current) {
+        setSaveStatus("Save failed");
+      }
 
     } finally {
-      setSaving(false);
+      actionRunning.current = false;
+
+      if (mounted.current) {
+        setSaving(false);
+      }
     }
   };
 
-  // =========================
-  // DELETE
-  // =========================
-
-  const handleDelete = async () => {
-    if (!note?._id) return;
-
-    const confirmed =
-      window.confirm(
-        "Delete this note?"
-      );
-
-    if (!confirmed) return;
-
-    try {
-      setDeleteLoading(true);
-
-      await removeNote(
-        note._id
-      );
-
-      onClose();
-
-    } catch (error) {
-      console.error(
-        "Delete note error:",
-        error
-      );
-
-    } finally {
-      setDeleteLoading(false);
+  const handleClose = async () => {
+    if (actionRunning.current) {
+      return;
     }
-  };
 
-  // =========================
-  // CLOSE
-  // =========================
+    if (isEditing) {
+      await handleSave();
 
-  const handleClose = () => {
+      return;
+    }
+
+
+    if (title.trim() || content.trim()) {
+      const confirmed = window.confirm(
+        "Discard this unsaved note?"
+      );
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
     clearTimeout(
       autoSaveTimer.current
     );
@@ -249,27 +340,62 @@ export default function NoteModal({
     onClose();
   };
 
+  const handleDelete = async () => {
+    if (
+      !note?._id ||
+      actionRunning.current
+    ) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Delete this note?"
+    );
+
+    if (!confirmed) return;
+
+    actionRunning.current = true;
+
+    clearTimeout(
+      autoSaveTimer.current
+    );
+
+    try {
+      setDeleteLoading(true);
+
+      await saveQueue.current;
+
+      await removeNote(note._id);
+
+      if (mounted.current) {
+        onClose();
+      }
+
+    } catch {
+      if (mounted.current) {
+        setSaveStatus("Delete failed");
+      }
+
+    } finally {
+      actionRunning.current = false;
+
+      if (mounted.current) {
+        setDeleteLoading(false);
+      }
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* BACKDROP */}
-
           <motion.div
             className="note-modal-overlay"
-            initial={{
-              opacity: 0,
-            }}
-            animate={{
-              opacity: 1,
-            }}
-            exit={{
-              opacity: 0,
-            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             onClick={handleClose}
           />
-
-          {/* BOTTOM SHEET */}
 
           <motion.div
             className="note-modal"
@@ -287,7 +413,7 @@ export default function NoteModal({
               scale: 1,
             }}
             exit={{
-              y: "100%",
+              y: 0,
               opacity: 0.7,
               scale: 0.98,
             }}
@@ -297,109 +423,94 @@ export default function NoteModal({
               damping: 30,
               mass: 0.8,
             }}
-
             drag="y"
-
             dragConstraints={{
               top: 0,
               bottom: 0,
             }}
-
             dragElastic={{
               top: 0,
               bottom: 0.2,
             }}
-            onClick={(e) =>
-              e.stopPropagation()
+            onClick={(event) =>
+              event.stopPropagation()
             }
           >
-            {/* HANDLE */}
-
             <div className="note-modal-handle" />
 
-            {/* HEADER */}
-
             <div className="note-modal-header">
-
               <button
+                type="button"
                 className="note-icon-btn"
                 onClick={handleClose}
+                disabled={deleteLoading}
+                aria-label="Close note"
               >
                 <FaTimes />
               </button>
 
-              <div className="note-save-status">
-
-                {saving ? (
-                  <>
-                    Saving...
-                  </>
-                ) : saveStatus ? (
-                  <>
-                    <FaCheck />
-                    {saveStatus}
-                  </>
-                ) : null}
-
+              <div
+                className="note-save-status"
+                role="status"
+              >
+                {saving
+                  ? "Saving..."
+                  : saveStatus}
               </div>
 
               <button
+                type="button"
                 className={`note-icon-btn ${
                   isPinned
                     ? "pinned"
                     : ""
                 }`}
-                onClick={() =>
-                  setIsPinned(
-                    (prev) => !prev
-                  )
+                onClick={handlePinChange}
+                disabled={deleteLoading}
+                aria-label={
+                  isPinned
+                    ? "Unpin note"
+                    : "Pin note"
                 }
+                aria-pressed={isPinned}
               >
                 <FaThumbtack />
               </button>
-
             </div>
-
-            {/* TITLE */}
 
             <input
               className="note-title-input"
               placeholder="Title"
               value={title}
-              onChange={(e) =>
-                setTitle(
-                  e.target.value
+              disabled={deleteLoading}
+              onChange={(event) =>
+                handleTitleChange(
+                  event.target.value
                 )
               }
             />
-
-            {/* CONTENT */}
 
             <textarea
               className="note-content-input"
               placeholder="Write your note..."
               value={content}
-              onChange={(e) =>
-                setContent(
-                  e.target.value
+              disabled={deleteLoading}
+              onChange={(event) =>
+                handleContentChange(
+                  event.target.value
                 )
               }
               autoFocus
             />
 
-            {/* COLORS */}
-
             <div className="note-color-section">
-
-              <span>
-                Color
-              </span>
+              <span>Color</span>
 
               <div className="note-colors">
-
                 {NOTE_COLORS.map(
                   (noteColor) => (
                     <button
+                      type="button"
                       key={noteColor}
                       className={`note-color ${
                         color === noteColor
@@ -410,32 +521,31 @@ export default function NoteModal({
                         backgroundColor:
                           noteColor,
                       }}
+                      disabled={deleteLoading}
+                      aria-label={
+                        `Note color ${noteColor}`
+                      }
+                      aria-pressed={
+                        color === noteColor
+                      }
                       onClick={() =>
-                        setColor(
+                        handleColorChange(
                           noteColor
                         )
                       }
                     />
                   )
                 )}
-
               </div>
-
             </div>
 
-            {/* ACTIONS */}
-
             <div className="note-modal-actions">
-
               {isEditing && (
                 <button
+                  type="button"
                   className="note-delete-btn"
-                  onClick={
-                    handleDelete
-                  }
-                  disabled={
-                    deleteLoading
-                  }
+                  onClick={handleDelete}
+                  disabled={deleteLoading}
                 >
                   <FaTrash />
 
@@ -445,22 +555,24 @@ export default function NoteModal({
                 </button>
               )}
 
-              {!isEditing && (
-                <button
-                  className="note-save-btn"
-                  onClick={
-                    handleCreate
-                  }
-                  disabled={saving}
-                >
-                  <FaCheck />
+              <button
+                type="button"
+                className="note-save-btn"
+                onClick={handleSave}
+                disabled={
+                  saving ||
+                  deleteLoading ||
+                  !content.trim()
+                }
+              >
+                <FaCheck />
 
-                  {saving
-                    ? "Saving..."
+                {saving
+                  ? "Saving..."
+                  : isEditing
+                    ? "Save Changes"
                     : "Save Note"}
-                </button>
-              )}
-
+              </button>
             </div>
           </motion.div>
         </>

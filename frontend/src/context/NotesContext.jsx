@@ -1,194 +1,486 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
+  useCallback,
+  useRef,
 } from "react";
 
+import { Capacitor } from "@capacitor/core";
+
+import NotesContext from "./notesContextBase";
+
+import { useAuth } from "./AuthContext";
+
+import useAppLifecycle
+  from "../hooks/useAppLifecycle";
+
 import {
-  getNotes,
-  createNote,
-  updateNote,
-  deleteNote,
-} from "../services/noteApi";
+  getAuthToken,
+} from "../services/sessionStorage";
 
-const NotesContext = createContext(null);
+import {
+  getLocalNotes,
+  createLocalNote,
+  updateLocalNote,
+  deleteLocalNote,
+  getPendingNotes,
+} from "../services/noteStorage/androidNoteStorage";
 
-export const useNotes = () => {
-  const context = useContext(NotesContext);
+import {
+  synchronizeNotes,
+  noteRequest,
+  assertNoteSession,
+} from "../services/noteSync";
 
-  if (!context) {
-    throw new Error(
-      "useNotes must be used inside NotesProvider"
+const isAndroid =
+  Capacitor.isNativePlatform() &&
+  Capacitor.getPlatform() === "android";
+
+const sortNotes = (notes) =>
+  [...notes].sort((a, b) => {
+    const pinDifference =
+      Number(Boolean(b.isPinned)) -
+      Number(Boolean(a.isPinned));
+
+    if (pinDifference !== 0) {
+      return pinDifference;
+    }
+
+    return String(
+      b.updatedAt || ""
+    ).localeCompare(
+      String(a.updatedAt || "")
     );
-  }
+  });
 
-  return context;
+export const NotesProvider = ({
+  children,
+}) => {
+  const { user } = useAuth();
+
+  const ownerId = String(
+    user?._id || user?.id || ""
+  );
+
+  return (
+    <AccountNotesProvider
+      key={ownerId || "anonymous"}
+      ownerId={ownerId}
+    >
+      {children}
+    </AccountNotesProvider>
+  );
 };
 
-export const NotesProvider = ({ children }) => {
+function AccountNotesProvider({
+  ownerId,
+  children,
+}) {
   const [notes, setNotes] = useState([]);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    Boolean(ownerId)
+  );
 
   const [error, setError] = useState(null);
 
-  // =========================
-  // LOAD NOTES
-  // =========================
+  const [syncing, setSyncing] =
+    useState(false);
 
-  const loadNotes = async () => {
-    try {
-      setLoading(true);
-      setError(null);
+  const [syncError, setSyncError] =
+    useState(false);
 
-      const data = await getNotes();
+  const [pendingCount, setPendingCount] =
+    useState(0);
 
-      setNotes(
-        Array.isArray(data)
-          ? data
-          : []
+  const mounted = useRef(false);
+
+  const syncRunning = useRef(false);
+
+  const lifecycle = useAppLifecycle();
+
+  const {
+    initialized,
+    isOnline,
+    isActive,
+  } = lifecycle;
+
+
+  const refreshLocalNotes = useCallback(
+    async () => {
+      if (!ownerId) return [];
+
+      const token = getAuthToken();
+
+      assertNoteSession(ownerId, token);
+
+      const data = await getLocalNotes(
+        ownerId
       );
 
-    } catch (err) {
-      console.error(
-        "Load Notes Error:",
-        err
+      const pending = await getPendingNotes(
+        ownerId
       );
 
-      setError(
-        "Failed to load notes."
-      );
+      assertNoteSession(ownerId, token);
 
-    } finally {
-      setLoading(false);
-    }
-  };
+      if (mounted.current) {
+        setNotes(data);
+
+        setPendingCount(pending.length);
+      }
+
+      return data;
+    },
+    [ownerId]
+  );
+
+
+  const syncNotes = useCallback(
+    async () => {
+      if (
+        !ownerId ||
+        !isAndroid ||
+        !initialized ||
+        !isOnline ||
+        !isActive ||
+        !mounted.current ||
+        syncRunning.current
+      ) {
+        return;
+      }
+
+      const token = getAuthToken();
+
+      if (!token) return;
+
+      syncRunning.current = true;
+
+      try {
+        assertNoteSession(ownerId, token);
+
+        setSyncing(true);
+
+        const result =
+          await synchronizeNotes(
+            ownerId,
+            token
+          );
+
+        await refreshLocalNotes();
+
+        if (mounted.current) {
+          setSyncError(
+            result.deferred > 0
+          );
+
+          setError(null);
+        }
+
+      } catch (error) {
+        console.warn(
+          `[NotesContext] Sync postponed. ` +
+          `Status: ${error.response?.status ?? "unknown"}`
+        );
+
+        if (mounted.current) {
+          setSyncError(true);
+        }
+
+      } finally {
+        syncRunning.current = false;
+
+        if (mounted.current) {
+          setSyncing(false);
+        }
+      }
+    },
+    [
+      ownerId,
+      initialized,
+      isOnline,
+      isActive,
+      refreshLocalNotes,
+    ]
+  );
+
+
+  const loadNotes = useCallback(
+    async () => {
+      if (!ownerId) return;
+
+      const token = getAuthToken();
+
+      try {
+        if (isAndroid) {
+          await refreshLocalNotes();
+
+        } else {
+          const data = await noteRequest(
+            ownerId,
+            token,
+            "GET",
+            "/notes"
+          );
+
+          if (!Array.isArray(data)) {
+            throw new Error(
+              "Invalid notes response"
+            );
+          }
+
+          if (mounted.current) {
+            setNotes(sortNotes(data));
+          }
+        }
+
+        if (mounted.current) {
+          setError(null);
+        }
+
+      } catch (error) {
+        console.warn(
+          `[NotesContext] Load failed. ` +
+          `Status: ${error.response?.status ?? "unknown"}`
+        );
+
+        if (mounted.current) {
+          setError("Failed to load notes.");
+        }
+
+      } finally {
+        if (mounted.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [ownerId, refreshLocalNotes]
+  );
+
 
   useEffect(() => {
-    loadNotes();
-  }, []);
+    mounted.current = true;
 
-  // =========================
-  // ADD NOTE
-  // =========================
-
-  const addNote = async (noteData) => {
-    try {
-      const createdNote =
-        await createNote(noteData);
-
-      setNotes((prev) => [
-        createdNote,
-        ...prev,
-      ]);
-
-      return createdNote;
-
-    } catch (err) {
-      console.error(
-        "Create Note Error:",
-        err
-      );
-
-      throw err;
-    }
-  };
-
-  // =========================
-  // EDIT NOTE
-  // =========================
-
-  const editNote = async (
-    id,
-    noteData
-  ) => {
-    try {
-      const updatedNote =
-        await updateNote(
-          id,
-          noteData
-        );
-
-      setNotes((prev) =>
-        prev.map((note) =>
-          note._id === id
-            ? updatedNote
-            : note
-        )
-      );
-
-      return updatedNote;
-
-    } catch (err) {
-      console.error(
-        "Update Note Error:",
-        err
-      );
-
-      throw err;
-    }
-  };
-
-  // =========================
-  // DELETE NOTE
-  // =========================
-
-  const removeNote = async (id) => {
-    try {
-      await deleteNote(id);
-
-      setNotes((prev) =>
-        prev.filter(
-          (note) =>
-            note._id !== id
-        )
-      );
-
-    } catch (err) {
-      console.error(
-        "Delete Note Error:",
-        err
-      );
-
-      throw err;
-    }
-  };
-
-  // =========================
-  // PIN / UNPIN
-  // =========================
-
-  const togglePin = async (note) => {
-    try {
-      const updatedNote =
-        await updateNote(
-          note._id,
-          {
-            isPinned:
-              !note.isPinned,
+    const timer = ownerId
+      ? setTimeout(() => {
+          if (mounted.current) {
+            void loadNotes();
           }
+        }, 0)
+      : null;
+
+    return () => {
+      mounted.current = false;
+
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+
+  }, [ownerId, loadNotes]);
+
+
+  useEffect(() => {
+    if (
+      !isAndroid ||
+      !ownerId ||
+      !initialized ||
+      !isOnline ||
+      !isActive
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const runSync = () => {
+      if (
+        !cancelled &&
+        mounted.current
+      ) {
+        void syncNotes();
+      }
+    };
+
+    const initialTimer = setTimeout(
+      runSync,
+      0
+    );
+
+    const retryTimer = setInterval(
+      runSync,
+      30000
+    );
+
+    return () => {
+      cancelled = true;
+
+      clearTimeout(initialTimer);
+      clearInterval(retryTimer);
+    };
+
+  }, [
+    ownerId,
+    initialized,
+    isOnline,
+    isActive,
+    syncNotes,
+  ]);
+
+
+  const addNote = useCallback(
+    async (noteData) => {
+      const token = getAuthToken();
+
+      assertNoteSession(ownerId, token);
+
+      const note = isAndroid
+        ? await createLocalNote(
+            ownerId,
+            noteData
+          )
+        : await noteRequest(
+            ownerId,
+            token,
+            "POST",
+            "/notes",
+            noteData
+          );
+
+      assertNoteSession(ownerId, token);
+
+      if (isAndroid) {
+        await refreshLocalNotes();
+
+        void syncNotes();
+
+      } else if (mounted.current) {
+        setNotes((previous) =>
+          sortNotes([
+            note,
+            ...previous,
+          ])
+        );
+      }
+
+      return note;
+    },
+    [
+      ownerId,
+      refreshLocalNotes,
+      syncNotes,
+    ]
+  );
+
+
+  const editNote = useCallback(
+    async (id, noteData) => {
+      const token = getAuthToken();
+
+      assertNoteSession(ownerId, token);
+
+      const updated = isAndroid
+        ? await updateLocalNote(
+            ownerId,
+            id,
+            noteData
+          )
+        : await noteRequest(
+            ownerId,
+            token,
+            "PUT",
+            `/notes/${encodeURIComponent(id)}`,
+            noteData
+          );
+
+      assertNoteSession(ownerId, token);
+
+      if (isAndroid) {
+        await refreshLocalNotes();
+
+        void syncNotes();
+
+      } else if (mounted.current) {
+        setNotes((previous) =>
+          sortNotes(
+            previous.map((note) =>
+              note._id === id
+                ? updated
+                : note
+            )
+          )
+        );
+      }
+
+      return updated;
+    },
+    [
+      ownerId,
+      refreshLocalNotes,
+      syncNotes,
+    ]
+  );
+
+
+  const removeNote = useCallback(
+    async (id) => {
+      const token = getAuthToken();
+
+      assertNoteSession(ownerId, token);
+
+      if (isAndroid) {
+        await deleteLocalNote(
+          ownerId,
+          id
         );
 
-      setNotes((prev) =>
-        prev.map((item) =>
-          item._id === note._id
-            ? updatedNote
-            : item
-        )
-      );
+        assertNoteSession(ownerId, token);
 
-      return updatedNote;
+        await refreshLocalNotes();
 
-    } catch (err) {
-      console.error(
-        "Toggle Pin Error:",
-        err
-      );
+        void syncNotes();
 
-      throw err;
-    }
-  };
+      } else {
+        await noteRequest(
+          ownerId,
+          token,
+          "DELETE",
+          `/notes/${encodeURIComponent(id)}`
+        );
+
+        if (mounted.current) {
+          setNotes((previous) =>
+            previous.filter(
+              (note) => note._id !== id
+            )
+          );
+        }
+      }
+    },
+    [
+      ownerId,
+      refreshLocalNotes,
+      syncNotes,
+    ]
+  );
+
+
+  const togglePin = (note) =>
+    editNote(note._id, {
+      isPinned: !note.isPinned,
+    });
+
+
+  const toggleFavorite = (note) =>
+    editNote(note._id, {
+      favorite: !note.favorite,
+    });
+
+
+  const toggleArchive = (note) =>
+    editNote(note._id, {
+      archived: !note.archived,
+    });
 
   return (
     <NotesContext.Provider
@@ -197,16 +489,25 @@ export const NotesProvider = ({ children }) => {
         loading,
         error,
 
+        syncing,
+        syncError,
+        pendingCount,
+
+        isOffline: isAndroid && !isOnline,
+
         loadNotes,
+        syncNotes,
 
         addNote,
         editNote,
         removeNote,
 
         togglePin,
+        toggleFavorite,
+        toggleArchive,
       }}
     >
       {children}
     </NotesContext.Provider>
   );
-};
+}

@@ -21,11 +21,6 @@
   position: relative;
 }
 
-
-/* =========================
-   HEADER
-========================= */
-
 .notes-header {
   display: flex;
 
@@ -51,11 +46,6 @@
 
   opacity: 0.75;
 }
-
-
-/* =========================
-   BACK
-========================= */
 
 .back-btn {
   border: none;
@@ -90,11 +80,6 @@
 
   transform: translateX(-2px);
 }
-
-
-/* =========================
-   SEARCH
-========================= */
 
 .notes-search {
   display: flex;
@@ -132,11 +117,6 @@
   background: none;
 }
 
-
-/* =========================
-   GRID
-========================= */
-
 .notes-grid {
   column-count: 2;
 
@@ -144,11 +124,6 @@
 
   padding-bottom: 100px;
 }
-
-
-/* =========================
-   LOADING
-========================= */
 
 .notes-loading {
   text-align: center;
@@ -158,10 +133,6 @@
   color: white;
 }
 
-
-/* =========================
-   EMPTY
-========================= */
 
 .empty-notes {
   text-align: center;
@@ -178,10 +149,6 @@
   margin-bottom: 15px;
 }
 
-
-/* =========================
-   FAB
-========================= */
 
 .notes-fab {
   position: fixed;
@@ -228,10 +195,6 @@
 }
 
 
-/* =========================
-   MOBILE
-========================= */
-
 @media (max-width: 420px) {
   .notes-page {
     padding-left: 18px;
@@ -244,15 +207,7 @@
   }
 }
 
-/* =========================================================
-   TASKFLOW NOTES — DESKTOP
-========================================================= */
-
 @media (min-width: 768px) {
-
-  /* =======================================================
-     PAGE
-  ======================================================= */
 
   .notes-page {
 
@@ -288,10 +243,6 @@
   }
 
 
-  /* =======================================================
-     HEADER
-  ======================================================= */
-
   .notes-header {
 
     width: 100%;
@@ -325,11 +276,6 @@
     opacity: 0.75;
   }
 
-
-  /* =======================================================
-     BACK BUTTON
-  ======================================================= */
-
   .back-btn {
 
     width: 48px;
@@ -349,10 +295,6 @@
       blur(15px);
   }
 
-
-  /* =======================================================
-     SEARCH
-  ======================================================= */
 
   .notes-search {
 
@@ -387,10 +329,6 @@
   }
 
 
-  /* =======================================================
-     NOTES GRID
-  ======================================================= */
-
   .notes-grid {
 
     width: 100%;
@@ -400,11 +338,6 @@
     margin: 0 auto;
 
     padding-bottom: 100px;
-
-    /*
-      Disable the mobile masonry
-      column layout.
-    */
 
     column-count: unset;
 
@@ -420,10 +353,6 @@
     align-items: start;
   }
 
-
-  /* =======================================================
-     EMPTY / LOADING
-  ======================================================= */
 
   .notes-loading {
 
@@ -455,10 +384,6 @@
   }
 
 
-  /* =======================================================
-     FAB
-  ======================================================= */
-
   .notes-fab {
 
     position: fixed;
@@ -482,9 +407,6 @@
 
 }
 
-/* =========================================================
-   LARGE DESKTOP
-========================================================= */
 
 @media (min-width: 1200px) {
 
@@ -496,4 +418,65 @@
     gap: 22px;
   }
 
+}
+
+
+.notes-sync-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: #8b5cf6;
+  font-weight: 600;
+}
+
+.notes-sync-status:empty {
+  display: none;
+}
+
+.notes-offline {
+  color: #d97706;
+}
+
+
+.notes-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 0;
+  scrollbar-width: none;
+}
+
+.notes-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.notes-filter-btn {
+  flex-shrink: 0;
+  border: 1px solid #8b5cf640;
+  background: transparent;
+  color: inherit;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.notes-filter-btn.active {
+  background: #8b5cf6;
+  border-color: #8b5cf6;
+  color: #ffffff;
+}
+
+.notes-filter-btn:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 2px;
 }

@@ -19,7 +19,7 @@ import {
   motion,
 } from "framer-motion";
 
-import { useNotes } from "../context/NotesContext";
+import { useNotes } from "../hooks/useNotes";
 
 import NoteCard from "../components/NoteCard";
 import NoteModal from "../components/NoteModal";
@@ -31,10 +31,6 @@ import "../styles/notes.css";
 
 export default function Notes() {
 
-  // =========================
-  // NAVIGATION
-  // =========================
-
   const navigate = useNavigate();
 
   const [
@@ -42,25 +38,24 @@ export default function Notes() {
     setSearchParams,
   ] = useSearchParams();
 
-
-  // =========================
-  // NOTES CONTEXT
-  // =========================
-
   const {
     notes,
     loading,
+    error,
+
+    syncing,
+    syncError,
+    pendingCount,
+    isOffline,
   } = useNotes();
-
-
-  // =========================
-  // STATES
-  // =========================
 
   const [
     search,
     setSearch,
   ] = useState("");
+
+  const [activeFilter, setActiveFilter] =
+    useState("all");
 
   const [
     noteModalOpen,
@@ -72,11 +67,6 @@ export default function Notes() {
     setSelectedNote,
   ] = useState(null);
 
-
-  // =========================
-  // OPEN CREATE NOTE
-  // =========================
-
   const openCreateNote = () => {
 
     setSelectedNote(null);
@@ -85,11 +75,6 @@ export default function Notes() {
 
   };
 
-
-  // =========================
-  // OPEN EDIT NOTE
-  // =========================
-
   const openEditNote = (note) => {
 
     setSelectedNote(note);
@@ -97,11 +82,6 @@ export default function Notes() {
     setNoteModalOpen(true);
 
   };
-
-
-  // =========================
-  // CLOSE NOTE MODAL
-  // =========================
 
   const closeNoteModal = () => {
 
@@ -112,27 +92,33 @@ export default function Notes() {
   };
 
 
-  // =========================
-  // AUTO OPEN CREATE MODAL
-  // /notes?new=true
-  // =========================
-
   useEffect(() => {
 
-    if (
-      searchParams.get("new") === "true"
-    ) {
+    if (searchParams.get("new") !== "true") {
+      return;
+    }
+
+    const timer = setTimeout(() => {
 
       setSelectedNote(null);
 
       setNoteModalOpen(true);
 
-      // Remove ?new=true from URL
-      // after opening the modal
+      const nextParams = new URLSearchParams(
+        searchParams
+      );
 
-      setSearchParams({});
+      nextParams.delete("new");
 
-    }
+      setSearchParams(nextParams, {
+        replace: true,
+      });
+
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+    };
 
   }, [
     searchParams,
@@ -140,56 +126,79 @@ export default function Notes() {
   ]);
 
 
-  // =========================
-  // FILTER NOTES
-  // =========================
-
   const filteredNotes = useMemo(() => {
 
-    const keyword =
-      search
-        .toLowerCase()
-        .trim();
+    const keyword = search
+      .toLowerCase()
+      .trim();
 
+    return notes.filter((note) => {
 
-    // No search keyword
-    // Return all notes
+      let matchesFilter = false;
 
-    if (!keyword) {
-      return notes;
-    }
+      switch (activeFilter) {
 
+        case "favorites":
 
-    // Search title/content
+          matchesFilter =
+            note.favorite &&
+            !note.archived;
 
-    return notes.filter(
-      (note) =>
-        note.title
-          ?.toLowerCase()
+          break;
+
+        case "pinned":
+
+          matchesFilter =
+            note.isPinned &&
+            !note.archived;
+
+          break;
+
+        case "archived":
+
+          matchesFilter =
+            Boolean(note.archived);
+
+          break;
+
+        default:
+
+          matchesFilter =
+            !note.archived;
+      }
+
+      if (!matchesFilter) {
+        return false;
+      }
+
+      if (!keyword) {
+        return true;
+      }
+
+      return (
+
+        (note.title || "")
+          .toLowerCase()
           .includes(keyword) ||
 
-        note.content
-          ?.toLowerCase()
+        (note.content || "")
+          .toLowerCase()
           .includes(keyword)
-    );
+
+      );
+
+    });
 
   }, [
     notes,
     search,
+    activeFilter,
   ]);
 
-
-  // =========================
-  // UI
-  // =========================
 
   return (
 
     <div className="notes-page">
-
-      {/* =========================
-          HEADER
-      ========================= */}
 
       <header className="notes-header">
 
@@ -222,14 +231,56 @@ export default function Notes() {
 
           </p>
 
+
+          <div
+            className="notes-sync-status"
+            role="status"
+          >
+
+            {isOffline ? (
+
+              <span className="notes-offline">
+                Offline mode
+              </span>
+
+            ) : syncing ? (
+
+              <span>
+                Synchronizing...
+              </span>
+
+            ) : syncError ? (
+
+              <span className="notes-offline">
+                Sync postponed
+              </span>
+
+            ) : null}
+
+
+            {pendingCount > 0 && (
+
+              <span>
+                {pendingCount} pending
+              </span>
+
+            )}
+
+          </div>
+
+
+          {error && (
+
+            <p role="alert">
+              {error}
+            </p>
+
+          )}
+
         </div>
 
       </header>
 
-
-      {/* =========================
-          SEARCH
-      ========================= */}
 
       <SearchBar
         value={search}
@@ -237,9 +288,54 @@ export default function Notes() {
       />
 
 
-      {/* =========================
-          NOTES
-      ========================= */}
+      <div className="notes-filter-bar">
+
+        {[
+          {
+            id: "all",
+            label: "All Notes",
+          },
+          {
+            id: "pinned",
+            label: "Pinned",
+          },
+          {
+            id: "favorites",
+            label: "Favorites",
+          },
+          {
+            id: "archived",
+            label: "Archived",
+          },
+        ].map((filter) => (
+
+          <button
+            key={filter.id}
+            type="button"
+
+            className={`notes-filter-btn ${
+              activeFilter === filter.id
+                ? "active"
+                : ""
+            }`}
+
+            aria-pressed={
+              activeFilter === filter.id
+            }
+
+            onClick={() =>
+              setActiveFilter(filter.id)
+            }
+          >
+
+            {filter.label}
+
+          </button>
+
+        ))}
+
+      </div>
+
 
       {loading ? (
 
@@ -283,21 +379,21 @@ export default function Notes() {
       )}
 
 
-      {/* =========================
-          ADD NOTE BUTTON
-      ========================= */}
-
       <motion.button
         className="notes-fab"
+
         onClick={
           openCreateNote
         }
+
         whileHover={{
           scale: 1.08,
         }}
+
         whileTap={{
           scale: 0.9,
         }}
+
         aria-label="Create new note"
       >
 
@@ -306,21 +402,21 @@ export default function Notes() {
       </motion.button>
 
 
-      {/* =========================
-          CREATE / EDIT MODAL
-      ========================= */}
+      {noteModalOpen && (
 
-      <NoteModal
-        isOpen={
-          noteModalOpen
-        }
-        onClose={
-          closeNoteModal
-        }
-        note={
-          selectedNote
-        }
-      />
+        <NoteModal
+          key={
+            selectedNote?._id || "new-note"
+          }
+
+          isOpen={noteModalOpen}
+
+          onClose={closeNoteModal}
+
+          note={selectedNote}
+        />
+
+      )}
 
     </div>
 

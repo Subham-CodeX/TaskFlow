@@ -18,6 +18,10 @@ import Templates from "./pages/Templates";
 import {
   TaskProvider,
 } from "./context/TaskContext";
+
+import {
+  NotesProvider,
+} from "./context/NotesContext";
 import Notes from "./pages/Notes";
 
 import Login from "./pages/Login";
@@ -51,6 +55,7 @@ function App() {
   return (
     <AuthProvider>
        <TaskProvider>
+        <NotesProvider>
         {chatEnabled && <ChatSyncBridge />}
       <BrowserRouter>
 
@@ -180,6 +185,7 @@ function App() {
         </Routes>
 
       </BrowserRouter>
+      </NotesProvider>
        </TaskProvider>
     </AuthProvider>
   );

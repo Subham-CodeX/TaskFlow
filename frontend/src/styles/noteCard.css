@@ -36,10 +36,6 @@
 }
 
 
-/* =========================
-   TITLE
-========================= */
-
 .note-card h3 {
   margin:
 
@@ -51,11 +47,6 @@
 
   line-height: 1.3;
 }
-
-
-/* =========================
-   CONTENT
-========================= */
 
 .note-card p {
   margin: 0;
@@ -71,10 +62,6 @@
   word-break: break-word;
 }
 
-
-/* =========================
-   PIN
-========================= */
 
 .note-pin-btn {
   position: absolute;
@@ -120,10 +107,6 @@
 }
 
 
-/* =========================
-   FOOTER
-========================= */
-
 .note-card-footer {
   display: flex;
 
@@ -141,10 +124,6 @@
     rgba(0, 0, 0, 0.45);
 }
 
-
-/* =========================
-   ACTIONS
-========================= */
 
 .note-card-actions {
   display: flex;
@@ -183,9 +162,6 @@
   color: #7b2ff7;
 }
 
-/* =========================================================
-   NOTE CARD — DESKTOP
-========================================================= */
 
 @media (min-width: 768px) {
 
@@ -245,4 +221,21 @@
     border-radius: 9px;
   }
 
+}
+
+.note-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.note-card-actions button.note-favorite-active {
+  color: #b45309;
+}
+
+.note-pending-label {
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 600;
 }

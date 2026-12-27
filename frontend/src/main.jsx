@@ -5,7 +5,7 @@ import { registerSW } from "@taskflow/pwa";
 import "./index.css";
 import App from "./App.jsx";
 import { TemplateProvider } from "./context/TemplateContext";
-import { NotesProvider } from "./context/NotesContext";
+// import { NotesProvider } from "./context/NotesContext";
 
 
 console.warn(
@@ -38,20 +38,17 @@ async function bootstrapTaskFlow() {
   ).render(
     <StrictMode>
         <TemplateProvider>
-          <NotesProvider>
-
+         
             <App />
 
             <Toaster
               position="top-right"
               reverseOrder={false}
             />
-
-          </NotesProvider>
+        
         </TemplateProvider>
     </StrictMode>
   );
 }
-
 
 bootstrapTaskFlow();

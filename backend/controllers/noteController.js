@@ -1,14 +1,26 @@
-const Note =
-  require("../models/Note");
+const Note = require("../models/Note");
 
-const getNoteData = (body) => ({
-  title: body.title,
-  content: body.content,
-  color: body.color,
-  isPinned: body.isPinned,
-  archived: body.archived,
-  favorite: body.favorite,
-});
+const getNoteData = (body) => {
+  const fields = [
+    "title",
+    "content",
+    "color",
+    "isPinned",
+    "archived",
+    "favorite",
+  ];
+
+  const data = {};
+
+  for (const field of fields) {
+    if (body[field] !== undefined) {
+      data[field] = body[field];
+    }
+  }
+
+  return data;
+};
+
 
 const getNotes = async (
   req,
@@ -40,32 +52,106 @@ const getNotes = async (
   }
 };
 
-const createNote = async (
-  req,
-  res
-) => {
+
+const createNote = async (req, res) => {
   try {
+    const { clientNoteId } = req.body;
 
-    const note =
-      await Note.create({
-        ...getNoteData(req.body),
+    const data = getNoteData(req.body);
 
-        userId: req.user.id,
+    if (
+      typeof data.content !== "string" ||
+      !data.content.trim()
+    ) {
+      return res.status(400).json({
+        message: "Note content is required",
       });
+    }
 
-    res.status(201).json(note);
+    const noteData = {
+      ...data,
 
-  } catch (err) {
+      content: data.content.trim(),
 
-    console.error(
-      "Create Note Error:",
-      err
+      userId: req.user.id,
+    };
+
+
+    if (clientNoteId === undefined) {
+      const note = await Note.create(
+        noteData
+      );
+
+      return res.status(201).json(note);
+    }
+
+
+    if (
+      typeof clientNoteId !== "string" ||
+      !/^[a-f0-9]{24}$/.test(clientNoteId)
+    ) {
+      return res.status(400).json({
+        message: "Invalid client note ID",
+      });
+    }
+
+    const filter = {
+      _id: clientNoteId,
+      userId: req.user.id,
+    };
+
+
+    const existing = await Note.findOne(
+      filter
     );
 
-    res.status(500).json({
-      message: err.message,
-    });
+    if (existing) {
+      return res.status(200).json(
+        existing
+      );
+    }
 
+    try {
+      const note = await Note.create({
+        ...noteData,
+
+        _id: clientNoteId,
+      });
+
+      return res.status(201).json(note);
+
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+
+      const existingNote =
+        await Note.findOne(filter);
+
+      if (existingNote) {
+        return res.status(200).json(
+          existingNote
+        );
+      }
+
+      return res.status(409).json({
+        message: "Note ID conflict",
+      });
+    }
+
+  } catch (error) {
+    console.error(
+      "[Notes] Creation failed:",
+      error.name
+    );
+
+    return res.status(
+      error.name === "ValidationError"
+        ? 400
+        : 500
+    ).json({
+      message: "Unable to create note",
+    });
   }
 };
 

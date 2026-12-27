@@ -16,9 +16,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 
-import {
-  useNotes,
-} from "../context/NotesContext";
+import { useNotes } from "../hooks/useNotes";
 
 import "../styles/stickyNote.css";
 
@@ -30,17 +28,9 @@ export default function StickyNoteCard() {
     loading,
   } = useNotes();
 
-  // ========================================
-  // DOUBLE TAP STATE
-  // ========================================
-
   const lastTapRef = useRef(0);
 
   const tapTimeoutRef = useRef(null);
-
-  // ========================================
-  // NOTES
-  // ========================================
 
   const activeNotes = useMemo(() => {
     return notes.filter(
@@ -50,10 +40,6 @@ export default function StickyNoteCard() {
 
   const totalNotes =
     activeNotes.length;
-
-  // ========================================
-  // LATEST NOTE
-  // ========================================
 
   const latestNote = useMemo(() => {
     if (
@@ -77,9 +63,6 @@ export default function StickyNoteCard() {
     )[0];
   }, [activeNotes]);
 
-  // ========================================
-  // PREVIEW
-  // ========================================
 
   const latestPreview = latestNote
     ? (
@@ -99,23 +82,12 @@ export default function StickyNoteCard() {
         )}...`
       : latestPreview;
 
-  // ========================================
-  // OPEN NOTES
-  // ========================================
 
   const openNotes = () => {
     navigate("/notes");
   };
 
-  // ========================================
-  // MOBILE DOUBLE TAP
-  // ========================================
-
   const handleTouchEnd = (event) => {
-    /*
-      Don't handle touches coming
-      from the + button.
-    */
 
     if (
       event.target.closest(
@@ -147,7 +119,6 @@ export default function StickyNoteCard() {
       return;
     }
 
-    // FIRST TAP
 
     lastTapRef.current = now;
 
@@ -155,10 +126,6 @@ export default function StickyNoteCard() {
       tapTimeoutRef.current
     );
 
-    /*
-      Reset after the double-tap
-      detection window.
-    */
 
     tapTimeoutRef.current =
       setTimeout(() => {
@@ -166,9 +133,6 @@ export default function StickyNoteCard() {
       }, 350);
   };
 
-  // ========================================
-  // DESKTOP DOUBLE CLICK
-  // ========================================
 
   const handleDoubleClick = (
     event
@@ -184,9 +148,6 @@ export default function StickyNoteCard() {
     openNotes();
   };
 
-  // ========================================
-  // CREATE NOTE
-  // ========================================
 
   const createNote = (event) => {
     event.stopPropagation();
@@ -196,9 +157,6 @@ export default function StickyNoteCard() {
     );
   };
 
-  // ========================================
-  // FORMAT TIME
-  // ========================================
 
   const formatUpdatedTime = () => {
     if (!latestNote) {
@@ -276,10 +234,6 @@ export default function StickyNoteCard() {
   return (
     <div className="sticky-wrapper">
 
-      {/* ========================================
-          HANGER
-      ======================================== */}
-
       <div className="sticky-hanger">
 
         <div
@@ -303,33 +257,17 @@ export default function StickyNoteCard() {
       </div>
 
 
-      {/* ========================================
-          CARD
-      ======================================== */}
-
       <motion.div
         className="sticky-card"
 
-        /*
-          Desktop
-        */
         onDoubleClick={
           handleDoubleClick
         }
 
-        /*
-          Mobile
-        */
         onTouchEnd={
           handleTouchEnd
         }
 
-        /*
-          Important for mobile.
-          Prevents the browser from
-          interpreting the interaction
-          as scrolling/zooming.
-        */
         style={{
           touchAction: "manipulation",
         }}
@@ -365,9 +303,6 @@ export default function StickyNoteCard() {
         }}
       >
 
-        {/* ========================================
-            PLUS
-        ======================================== */}
 
         <motion.button
           className="sticky-add"
@@ -391,27 +326,15 @@ export default function StickyNoteCard() {
         </motion.button>
 
 
-        {/* ========================================
-            ICON
-        ======================================== */}
-
         <div className="sticky-icon">
           <FaStickyNote />
         </div>
 
 
-        {/* ========================================
-            TITLE
-        ======================================== */}
-
         <h3>
           Sticky Notes
         </h3>
 
-
-        {/* ========================================
-            COUNT
-        ======================================== */}
 
         <div className="sticky-count">
 
@@ -430,10 +353,6 @@ export default function StickyNoteCard() {
 
         </div>
 
-
-        {/* ========================================
-            LATEST NOTE
-        ======================================== */}
 
         <div className="sticky-preview">
 
@@ -460,10 +379,6 @@ export default function StickyNoteCard() {
 
         </div>
 
-
-        {/* ========================================
-            HINT
-        ======================================== */}
 
         <div className="sticky-hint">
           Double-tap to open

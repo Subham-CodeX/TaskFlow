@@ -1,19 +1,20 @@
 import {
   useRef,
+  useEffect,
 } from "react";
 
 import {
   FaThumbtack,
   FaTrash,
   FaEdit,
+  FaStar,
+  FaRegStar,
+  FaArchive,
+  FaUndo,
 } from "react-icons/fa";
 
 import { motion } from "framer-motion";
-
-import {
-  useNotes,
-} from "../context/NotesContext";
-
+import { useNotes } from "../hooks/useNotes";
 import "../styles/noteCard.css";
 
 
@@ -25,12 +26,9 @@ export default function NoteCard({
   const {
     togglePin,
     removeNote,
+    toggleFavorite,
+    toggleArchive,
   } = useNotes();
-
-
-  // =========================================
-  // MOBILE DOUBLE TAP
-  // =========================================
 
   const lastTapRef =
     useRef(0);
@@ -39,9 +37,17 @@ export default function NoteCard({
     useRef(null);
 
 
-  // =========================================
-  // OPEN NOTE
-  // =========================================
+  useEffect(() => {
+
+    return () => {
+
+      clearTimeout(
+        tapTimerRef.current
+      );
+
+    };
+
+  }, []);
 
   const handleOpenNote = () => {
 
@@ -49,21 +55,9 @@ export default function NoteCard({
 
   };
 
-
-  // =========================================
-  // MOBILE / TOUCH DOUBLE TAP
-  // =========================================
-
   const handlePointerUp = (
     event
   ) => {
-
-    /*
-      Only handle touch / pen here.
-
-      Desktop mouse clicks are handled
-      by onDoubleClick below.
-    */
 
     if (
       event.pointerType === "mouse"
@@ -71,11 +65,6 @@ export default function NoteCard({
       return;
     }
 
-
-    /*
-      Don't trigger note opening when
-      user interacts with buttons.
-    */
 
     if (
       event.target.closest(
@@ -98,18 +87,10 @@ export default function NoteCard({
       lastTapRef.current;
 
 
-    /*
-      Android double tap window.
-    */
-
     if (
       lastTapRef.current !== 0 &&
       timeSinceLastTap < 450
     ) {
-
-      /*
-        Double tap detected.
-      */
 
       clearTimeout(
         tapTimerRef.current
@@ -123,24 +104,12 @@ export default function NoteCard({
       return;
     }
 
-
-    /*
-      First tap.
-    */
-
     lastTapRef.current =
       now;
-
-
-    /*
-      Reset after the
-      double-tap window.
-    */
 
     clearTimeout(
       tapTimerRef.current
     );
-
 
     tapTimerRef.current =
       setTimeout(() => {
@@ -148,12 +117,8 @@ export default function NoteCard({
         lastTapRef.current = 0;
 
       }, 450);
+
   };
-
-
-  // =========================================
-  // DESKTOP DOUBLE CLICK
-  // =========================================
 
   const handleDoubleClick = (
     event
@@ -170,15 +135,9 @@ export default function NoteCard({
       return;
     }
 
-
     handleOpenNote();
 
   };
-
-
-  // =========================================
-  // DELETE
-  // =========================================
 
   const handleDelete = async (
     event
@@ -186,17 +145,14 @@ export default function NoteCard({
 
     event.stopPropagation();
 
-
     const confirmed =
       window.confirm(
         "Delete this note?"
       );
 
-
     if (!confirmed) {
       return;
     }
-
 
     try {
 
@@ -212,19 +168,14 @@ export default function NoteCard({
       );
 
     }
+
   };
-
-
-  // =========================================
-  // PIN
-  // =========================================
 
   const handlePin = async (
     event
   ) => {
 
     event.stopPropagation();
-
 
     try {
 
@@ -240,12 +191,54 @@ export default function NoteCard({
       );
 
     }
+
   };
 
+  const handleFavorite = async (
+    event
+  ) => {
 
-  // =========================================
-  // EDIT BUTTON
-  // =========================================
+    event.stopPropagation();
+
+
+    try {
+
+      await toggleFavorite(
+        note
+      );
+
+    } catch {
+
+      window.alert(
+        "Unable to update favorite status."
+      );
+
+    }
+
+  };
+
+  const handleArchive = async (
+    event
+  ) => {
+
+    event.stopPropagation();
+
+
+    try {
+
+      await toggleArchive(
+        note
+      );
+
+    } catch {
+
+      window.alert(
+        "Unable to update archive status."
+      );
+
+    }
+
+  };
 
   const handleEditButton = (
     event
@@ -257,10 +250,6 @@ export default function NoteCard({
 
   };
 
-
-  // =========================================
-  // UI
-  // =========================================
 
   return (
 
@@ -286,9 +275,7 @@ export default function NoteCard({
           "none",
       }}
 
-
       layout
-
 
       initial={{
         opacity: 0,
@@ -296,13 +283,11 @@ export default function NoteCard({
         scale: 0.94,
       }}
 
-
       animate={{
         opacity: 1,
         y: 0,
         scale: 1,
       }}
-
 
       exit={{
         opacity: 0,
@@ -310,29 +295,15 @@ export default function NoteCard({
         scale: 0.92,
       }}
 
-
-      /*
-        WINDOWS / DESKTOP
-      */
-
       whileHover={{
         y: -6,
         scale: 1.015,
       }}
 
-
-      /*
-        ANDROID / TOUCH
-
-        This gives the physical
-        press animation.
-      */
-
       whileTap={{
         scale: 0.96,
         y: -2,
       }}
-
 
       transition={{
 
@@ -357,21 +328,12 @@ export default function NoteCard({
           stiffness: 400,
           damping: 25,
         },
+
       }}
-
-
-      /*
-        WINDOWS
-      */
 
       onDoubleClick={
         handleDoubleClick
       }
-
-
-      /*
-        ANDROID
-      */
 
       onPointerUp={
         handlePointerUp
@@ -379,11 +341,10 @@ export default function NoteCard({
 
     >
 
-      {/* ====================================
-          PIN
-      ==================================== */}
 
       <button
+
+        type="button"
 
         className={`note-pin-btn ${
           note.isPinned
@@ -401,16 +362,16 @@ export default function NoteCard({
             : "Pin note"
         }
 
+        aria-pressed={
+          Boolean(note.isPinned)
+        }
+
       >
 
         <FaThumbtack />
 
       </button>
 
-
-      {/* ====================================
-          TITLE
-      ==================================== */}
 
       {note.title && (
 
@@ -421,18 +382,10 @@ export default function NoteCard({
       )}
 
 
-      {/* ====================================
-          CONTENT
-      ==================================== */}
-
       <p>
         {note.content}
       </p>
 
-
-      {/* ====================================
-          FOOTER
-      ==================================== */}
 
       <div className="note-card-footer">
 
@@ -446,14 +399,83 @@ export default function NoteCard({
         </small>
 
 
+        {note.syncStatus === "pending" && (
+          <small className="note-pending-label">
+            Pending
+          </small>
+        )}
+
+
         <div className="note-card-actions">
 
           <button
+
+            type="button"
+
+            onClick={
+              handleFavorite
+            }
+
+            className={
+              note.favorite
+                ? "note-favorite-active"
+                : ""
+            }
+
+            aria-label={
+              note.favorite
+                ? "Remove from favorites"
+                : "Add to favorites"
+            }
+
+            aria-pressed={
+              Boolean(note.favorite)
+            }
+
+          >
+
+            {note.favorite
+              ? <FaStar />
+              : <FaRegStar />}
+
+          </button>
+
+
+          <button
+
+            type="button"
+
+            onClick={
+              handleArchive
+            }
+
+            aria-label={
+              note.archived
+                ? "Restore note"
+                : "Archive note"
+            }
+
+          >
+
+            {note.archived
+              ? <FaUndo />
+              : <FaArchive />}
+
+          </button>
+
+
+          {/* EDIT BUTTON */}
+
+          <button
+
+            type="button"
+
             onClick={
               handleEditButton
             }
 
             aria-label="Edit note"
+
           >
 
             <FaEdit />
@@ -462,11 +484,15 @@ export default function NoteCard({
 
 
           <button
+
+            type="button"
+
             onClick={
               handleDelete
             }
 
             aria-label="Delete note"
+
           >
 
             <FaTrash />
@@ -478,5 +504,7 @@ export default function NoteCard({
       </div>
 
     </motion.div>
+
   );
+
 }
