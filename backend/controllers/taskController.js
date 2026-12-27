@@ -147,29 +147,106 @@ exports.createTask = async (req, res) => {
 };
 
 
-exports.createTemplate = async (
-  req,
-  res
-) => {
+exports.createTemplate = async (req, res) => {
   try {
+    const { clientTemplateId } = req.body;
 
-    const template =
-      await Task.create({
-        ...getTaskData(req.body),
+    const data = getTaskData(req.body);
 
-        userId: req.user.id,
-        completed: false,
-        isTemplate: true,
+    if (
+      typeof data.title !== "string" ||
+      !data.title.trim()
+    ) {
+      return res.status(400).json({
+        message: "Template title is required",
+      });
+    }
+
+    data.title = data.title.trim();
+
+    const templateData = {
+      ...data,
+
+      userId: req.user.id,
+
+      completed: false,
+      isTemplate: true,
+    };
+
+
+    if (clientTemplateId === undefined) {
+      const template = await Task.create(
+        templateData
+      );
+
+      return res.status(201).json(template);
+    }
+
+
+    if (
+      typeof clientTemplateId !== "string" ||
+      !/^[a-f0-9]{24}$/.test(clientTemplateId)
+    ) {
+      return res.status(400).json({
+        message: "Invalid client template ID",
+      });
+    }
+
+    const filter = {
+      _id: clientTemplateId,
+      userId: req.user.id,
+      isTemplate: true,
+    };
+
+    const existing = await Task.findOne(
+      filter
+    );
+
+    if (existing) {
+      return res.status(200).json(existing);
+    }
+
+    try {
+      const template = await Task.create({
+        ...templateData,
+        _id: clientTemplateId,
       });
 
-    res.status(201).json(template);
+      return res.status(201).json(template);
+
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+
+
+      const existingTemplate =
+        await Task.findOne(filter);
+
+      if (existingTemplate) {
+        return res.status(200).json(
+          existingTemplate
+        );
+      }
+
+      return res.status(409).json({
+        message: "Template ID conflict",
+      });
+    }
 
   } catch (error) {
+    console.error(
+      "[Templates] Creation failed:",
+      error.name
+    );
 
-    res.status(500).json({
-      message: error.message,
+    return res.status(
+      error.name === "ValidationError"
+        ? 400
+        : 500
+    ).json({
+      message: "Unable to create template",
     });
-
   }
 };
 
