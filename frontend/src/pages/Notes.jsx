@@ -134,7 +134,7 @@ export default function Notes() {
 
     return notes.filter((note) => {
 
-      let matchesFilter = false;
+      let matchesFilter;
 
       switch (activeFilter) {
 
