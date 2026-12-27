@@ -1,15 +1,40 @@
 import {
-  FaPlay,
-  FaTrash,
-  FaPen,
-  FaBook,
+  useRef,
+  useState,
+} from "react";
+
+import {
   FaBriefcase,
+  FaBook,
   FaHeart,
   FaUser,
+  FaPlay,
+  FaPen,
+  FaTrash,
 } from "react-icons/fa";
 
-import { useTemplates } from "../context/TemplateContext";
 import toast from "react-hot-toast";
+
+import {
+  useTemplates,
+} from "../hooks/useTemplates";
+
+
+const getTodayDate = () => {
+  const now = new Date();
+
+  const year = now.getFullYear();
+
+  const month = String(
+    now.getMonth() + 1
+  ).padStart(2, "0");
+
+  const day = String(
+    now.getDate()
+  ).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
 
 export default function TemplateCard({
   template,
@@ -20,47 +45,91 @@ export default function TemplateCard({
     createFromTemplate,
   } = useTemplates();
 
+  const [busy, setBusy] =
+    useState("");
+
+  const actionRunning = useRef(false);
+
+
   const handleUse = async () => {
+    if (actionRunning.current) {
+      return;
+    }
+
+    actionRunning.current = true;
+
+    setBusy("use");
+
     try {
-      const today = new Date()
-        .toISOString()
-        .split("T")[0];
+      const today = getTodayDate();
 
       await createFromTemplate(
         template._id,
         today
       );
 
-      toast.success("Task created successfully!");
+      toast.success(
+        "Task created successfully!"
+      );
+
     } catch (error) {
-      console.error(error);
+      console.warn(
+        "[Templates] Use failed:",
+        error.name
+      );
 
       toast.error(
-    "Failed to create task."
+        "Failed to create task."
       );
+
+    } finally {
+      actionRunning.current = false;
+
+      setBusy("");
     }
   };
 
   const handleDelete = async () => {
+    if (actionRunning.current) {
+      return;
+    }
+
     const confirmDelete =
       window.confirm(
         "Delete this template?"
       );
 
-    if (!confirmDelete) return;
+    if (!confirmDelete) {
+      return;
+    }
+
+    actionRunning.current = true;
+
+    setBusy("delete");
 
     try {
-      await removeTemplate(template._id);
+      await removeTemplate(
+        template._id
+      );
 
       toast.success(
-    "Template deleted."
+        "Template deleted."
       );
+
     } catch (error) {
-      console.error(error);
+      console.warn(
+        "[Templates] Delete failed:",
+        error.name
+      );
 
       toast.error(
-    "Unable to delete template."
+        "Unable to delete template."
       );
+
+    } finally {
+      actionRunning.current = false;
+
+      setBusy("");
     }
   };
 
@@ -71,27 +140,34 @@ export default function TemplateCard({
     Personal: <FaUser />,
   };
 
+  const category =
+    template.category || "Work";
+
+  const priority =
+    template.priority || "High";
+
   return (
     <div className="template-card">
 
-      {/* Category Icon */}
+      {/* CATEGORY ICON */}
 
       <div
-        className={`template-icon ${template.category.toLowerCase()}`}
+        className={
+          `template-icon ${category.toLowerCase()}`
+        }
       >
-        {categoryIcons[
-          template.category
-        ] || <FaBook />}
+        {categoryIcons[category] ||
+          <FaBook />}
       </div>
 
-      {/* Content */}
+      {/* TEMPLATE CONTENT */}
 
       <div className="template-content">
 
         <h3>{template.title}</h3>
 
         <small>
-          Created from template
+          Reusable template
         </small>
 
         <p>
@@ -102,45 +178,64 @@ export default function TemplateCard({
         <div className="template-meta">
 
           <span className="category-pill">
-            {template.category}
+            {category}
           </span>
 
           <span
-            className={`priority ${template.priority.toLowerCase()}`}
+            className={
+              `priority ${priority.toLowerCase()}`
+            }
           >
-            {template.priority}
+            {priority}
           </span>
+
+          {template.syncStatus ===
+            "pending" && (
+              <span className="template-pending-label">
+                Pending
+              </span>
+            )}
 
         </div>
 
       </div>
 
-      {/* Buttons */}
 
       <div className="template-buttons">
 
         <button
+          type="button"
           className="use-btn"
           onClick={handleUse}
+          disabled={Boolean(busy)}
         >
           <FaPlay />
-          Use
+
+          {busy === "use"
+            ? "Creating..."
+            : "Use"}
         </button>
 
         <button
+          type="button"
           className="icon-btn"
           onClick={() =>
             openEditModal(template)
           }
+          disabled={Boolean(busy)}
           title="Edit Template"
+          aria-label="Edit template"
         >
           <FaPen />
         </button>
 
         <button
+          type="button"
           className="icon-btn delete"
           onClick={handleDelete}
+          disabled={Boolean(busy)}
           title="Delete Template"
+          aria-label="Delete template"
         >
           <FaTrash />
         </button>

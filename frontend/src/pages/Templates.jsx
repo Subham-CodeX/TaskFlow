@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { useTemplates } from "../context/TemplateContext";
-
+import { useTemplates } from "../hooks/useTemplates";
 import TemplateCard from "../components/TemplateCard";
 import EditTemplateModal from "../components/EditTemplateModal";
 
@@ -9,18 +8,18 @@ import "../styles/Templates.css";
 
 export default function Templates() {
     const {
-    templates,
-    loading,
-    editTemplate,
-} = useTemplates();
+        templates,
+        loading,
+        editTemplate,
+        syncing,
+        syncError,
+        pendingCount,
+        isOffline,
+    } = useTemplates();
 
     const [search, setSearch] = useState("");
 
     const [category, setCategory] = useState("All");
-
-    // -----------------------------
-    // Edit Modal State
-    // -----------------------------
 
     const [selectedTemplate, setSelectedTemplate] =
         useState(null);
@@ -38,18 +37,19 @@ export default function Templates() {
         setIsEditOpen(false);
     };
 
-    // -----------------------------
-    // Filter Templates
-    // -----------------------------
-
+    
     const filteredTemplates = useMemo(() => {
+
+        const keyword = search
+            .toLowerCase()
+            .trim();
 
         return templates.filter((template) => {
 
             const matchesSearch =
-                template.title
+                (template.title || "")
                     .toLowerCase()
-                    .includes(search.toLowerCase());
+                    .includes(keyword);
 
             const matchesCategory =
                 category === "All" ||
@@ -67,6 +67,7 @@ export default function Templates() {
         search,
         category,
     ]);
+
 
     if (loading) {
         return (
@@ -91,6 +92,36 @@ export default function Templates() {
                         <p>
                             Save once. Use forever.
                         </p>
+
+
+                    <div
+                    className="templates-sync-status"
+                    role="status"
+                    >
+                    {isOffline ? (
+                        <span className="templates-offline">
+                        Offline mode
+                        </span>
+
+                    ) : syncing ? (
+                        <span>
+                        Synchronizing...
+                        </span>
+
+                    ) : syncError ? (
+                        <span className="templates-offline">
+                        Sync postponed
+                        </span>
+
+                    ) : null}
+
+                    {pendingCount > 0 && (
+                        <span className="templates-pending-count">
+                        {pendingCount} pending
+                        </span>
+                    )}
+                    </div>
+
 
                     </div>
 
@@ -154,15 +185,17 @@ export default function Templates() {
 
                         <button
                             key={item.label}
+                            type="button"
                             className={
                                 category === item.label
                                     ? "active"
                                     : ""
                             }
+                            aria-pressed={
+                                category === item.label
+                            }
                             onClick={() =>
-                                setCategory(
-                                    item.label
-                                )
+                                setCategory(item.label)
                             }
                         >
                             {item.icon} {item.label}
@@ -179,19 +212,23 @@ export default function Templates() {
                     {filteredTemplates.length ===
                     0 ? (
 
+                        
                         <div className="empty-template">
 
                             <h2>
-                                No Templates Yet
+                                {templates.length === 0
+                                    ? "No Templates Yet"
+                                    : "No Matching Templates"}
                             </h2>
 
                             <p>
-                                Save your first
-                                task as a template
-                                and reuse it anytime.
+                                {templates.length === 0
+                                    ? "Save your first task as a template and reuse it anytime."
+                                    : "Try a different search or category."}
                             </p>
 
                         </div>
+
 
                     ) : (
 
@@ -221,12 +258,15 @@ export default function Templates() {
 
             {/* Edit Modal */}
 
+            {isEditOpen && selectedTemplate && (
             <EditTemplateModal
+                key={selectedTemplate._id}
                 isOpen={isEditOpen}
                 template={selectedTemplate}
                 onClose={closeEditModal}
                 editTemplate={editTemplate}
             />
+            )}
         </>
     );
 }

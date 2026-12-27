@@ -1,16 +1,8 @@
-/* ===============================
-   TEMPLATE PAGE
-================================= */
-
 .templates-page {
   min-height: 100vh;
   background: #f7f7fb;
   padding: 24px 18px 120px;
 }
-
-/* ===============================
-   HEADER
-================================= */
 
 .templates-header {
   background: linear-gradient(
@@ -65,10 +57,6 @@
   z-index: 2;
 }
 
-/* ===============================
-   SEARCH BAR
-================================= */
-
 .search-box {
   display: flex;
   align-items: center;
@@ -109,10 +97,6 @@ rgba(124,58,237,.2);
 .template-search::placeholder {
   color: #999;
 }
-
-/* ===============================
-   CATEGORY CHIPS
-================================= */
 
 .category-tabs {
   display: flex;
@@ -168,19 +152,11 @@ rgba(124,58,237,.2);
       rgba(124,58,237,.35);
 }
 
-/* ===============================
-   TEMPLATE LIST
-================================= */
-
 .template-list {
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
-
-/* ===============================
-   LOADING
-================================= */
 
 .templates-loading {
   display: flex;
@@ -191,10 +167,6 @@ rgba(124,58,237,.2);
   color: #7c3aed;
   font-weight: 600;
 }
-
-/* ===============================
-   EMPTY STATE
-================================= */
 
 .empty-template {
   background: white;
@@ -211,10 +183,6 @@ rgba(124,58,237,.2);
   font-size: 56px;
   margin-bottom: 16px;
 }
-
-/* ===================================
-   TEMPLATE CARD
-=================================== */
 
 .template-card {
   position: relative;
@@ -268,10 +236,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   ICON
-=================================== */
-
 .template-icon{
 
   min-width:64px;
@@ -290,8 +254,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* Work */
-
 .template-icon.work{
 
     background:linear-gradient(
@@ -301,8 +263,6 @@ rgba(124,58,237,.2);
     );
 
 }
-
-/* Study */
 
 .template-icon.study{
 
@@ -314,7 +274,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* Health */
 
 .template-icon.health{
 
@@ -326,7 +285,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* Personal */
 
 .template-icon.personal{
 
@@ -346,9 +304,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   CONTENT
-=================================== */
 
 .template-content{
 
@@ -380,9 +335,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   META
-=================================== */
 
 .template-meta{
 
@@ -396,7 +348,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* Category */
 
 .category-pill{
 
@@ -414,9 +365,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   PRIORITY
-=================================== */
 
 .priority{
 
@@ -454,9 +402,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   BUTTONS
-=================================== */
 
 .template-buttons{
 
@@ -468,9 +413,6 @@ rgba(124,58,237,.2);
 
 }
 
-/* ===================================
-   USE BUTTON
-=================================== */
 
 .use-btn{
 
@@ -514,9 +456,6 @@ left:120%;
 
 }
 
-/* ===================================
-   ICON BUTTONS
-=================================== */
 
 .icon-btn{
 
@@ -554,9 +493,6 @@ left:120%;
 
 }
 
-/* ===================================
-   MOBILE
-=================================== */
 
 @media(max-width:700px){
 
@@ -628,9 +564,6 @@ to{
 
 }
 
-/* ==========================
-   TEMPLATE COUNT
-========================== */
 
 .template-count{
 
@@ -706,9 +639,6 @@ to{
 
 }
 
-/* ===========================
-   Modal Overlay
-=========================== */
 
 .modal-overlay{
     position:fixed;
@@ -723,10 +653,6 @@ to{
 
     animation:fadeIn .25s ease;
 }
-
-/* ===========================
-   Modal
-=========================== */
 
 .edit-template-modal{
 
@@ -746,9 +672,6 @@ to{
 
 }
 
-/* ===========================
-   Header
-=========================== */
 
 .modal-header{
 
@@ -790,9 +713,6 @@ to{
 
 }
 
-/* ===========================
-   Form
-=========================== */
 
 .edit-template-modal form{
 
@@ -843,9 +763,6 @@ to{
 
 }
 
-/* ===========================
-   Buttons
-=========================== */
 
 .modal-actions{
 
@@ -921,9 +838,6 @@ to{
 
 }
 
-/* ===========================
-   Spinner
-=========================== */
 
 .spinner{
 
@@ -941,9 +855,6 @@ to{
 
 }
 
-/* ===========================
-   Animations
-=========================== */
 
 @keyframes spin{
 
@@ -995,9 +906,7 @@ to{
 
 }
 
-/* =========================================================
-   TEMPLATES — DESKTOP
-========================================================= */
+
 @media (min-width: 768px) {
 
   .templates-page {
@@ -1100,4 +1009,57 @@ to{
       repeat(3,minmax(0,1fr));
   }
 
+}
+
+
+.templates-sync-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  margin-top: 6px;
+
+  font-size: 12px;
+  font-weight: 600;
+
+  color: #8b5cf6;
+}
+
+.templates-sync-status:empty {
+  display: none;
+}
+
+.templates-offline {
+  color: #d97706;
+}
+
+.templates-pending-count {
+  color: #8b5cf6;
+}
+
+.template-pending-label {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 4px 8px;
+
+  border-radius: 12px;
+
+  background: #f59e0b20;
+  color: #b45309;
+
+  font-size: 10px;
+  font-weight: 600;
+
+  white-space: nowrap;
+}
+
+.template-meta {
+  flex-wrap: wrap;
+}
+
+.template-buttons button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

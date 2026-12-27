@@ -1,7 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 
 import { useTasks } from "../hooks/useTasks";
-import { useTemplates } from "../context/TemplateContext";
+import { useTemplates } from "../hooks/useTemplates";
+
+const initialForm = {
+  title: "",
+  description: "",
+  category: "Work",
+  priority: "High",
+  date: "",
+  startTime: "",
+  endTime: "",
+  completed: false,
+  isTemplate: false,
+};
 
 const AddTaskModal = ({
   isOpen,
@@ -15,24 +32,14 @@ const AddTaskModal = ({
 
   const formRef = useRef(null);
 
-  const initialForm = {
-    title: "",
-    description: "",
-    category: "Work",
-    priority: "High",
-    date: "",
-    startTime: "",
-    endTime: "",
-    completed: false,
-    isTemplate: false,
-  };
 
   const [formData, setFormData] =
     useState(initialForm);
 
-  // ==========================
-  // INPUT CHANGE
-  // ==========================
+  const [submitting, setSubmitting] =
+  useState(false);
+
+  const submittingRef = useRef(false);
 
   const handleChange = (e) => {
 
@@ -53,10 +60,6 @@ const AddTaskModal = ({
     }));
   };
 
-  // ==========================
-  // KEEP FOCUSED INPUT VISIBLE
-  // ON MOBILE KEYBOARD
-  // ==========================
 
   const handleFocus = (e) => {
 
@@ -73,67 +76,53 @@ const AddTaskModal = ({
     }, 250);
   };
 
-  // ==========================
-  // SUBMIT
-  // ==========================
-
+  
   const handleSubmit = async (e) => {
 
     e.preventDefault();
 
+    if (submittingRef.current) {
+      return;
+    }
+
+    submittingRef.current = true;
+
+    setSubmitting(true);
+
     try {
 
-      await addTask({
+      const taskData = {
 
-        title:
-          formData.title,
+        title: formData.title,
+        description: formData.description,
+        category: formData.category,
+        priority: formData.priority,
+        date: formData.date,
+        startTime: formData.startTime,
+        endTime: formData.endTime,
 
-        description:
-          formData.description,
+      };
 
-        category:
-          formData.category,
-
-        priority:
-          formData.priority,
-
-        date:
-          formData.date,
-
-        startTime:
-          formData.startTime,
-
-        endTime:
-          formData.endTime,
-
-      });
+      await addTask(taskData);
 
       if (formData.isTemplate) {
 
-        await addTemplate({
+        try {
 
-          title:
-            formData.title,
+          await addTemplate(taskData);
 
-          description:
-            formData.description,
+        } catch (templateError) {
 
-          category:
-            formData.category,
+          console.error(
+            "Create Template Error:",
+            templateError
+          );
 
-          priority:
-            formData.priority,
+          window.alert(
+            "Task saved successfully, but the template could not be saved."
+          );
 
-          date:
-            formData.date,
-
-          startTime:
-            formData.startTime,
-
-          endTime:
-            formData.endTime,
-
-        });
+        }
 
       }
 
@@ -148,26 +137,33 @@ const AddTaskModal = ({
         error
       );
 
+      window.alert(
+        "Unable to create task. Please try again."
+      );
+
+    } finally {
+
+      submittingRef.current = false;
+
+      setSubmitting(false);
+
     }
 
   };
 
-  // ==========================
-  // CLOSE
-  // ==========================
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
+
+    if (submittingRef.current) {
+      return;
+    }
 
     setFormData(initialForm);
-
     onClose();
 
-  };
+  }, [onClose]);
 
-  // ==========================
-  // ESCAPE KEY
-  // ==========================
-
+  
   useEffect(() => {
 
     if (!isOpen) return;
@@ -194,15 +190,16 @@ const AddTaskModal = ({
 
     };
 
-  }, [isOpen]);
+  }, [
+    isOpen,
+    handleClose,
+  ]);
+
 
   if (!isOpen) return null;
 
   return (
     <>
-      {/* ==========================
-          OVERLAY
-      ========================== */}
 
       <div
         id="overlay"
@@ -210,9 +207,6 @@ const AddTaskModal = ({
         onClick={handleClose}
       />
 
-      {/* ==========================
-          TASK MODAL
-      ========================== */}
 
       <div
         id="taskModal"
@@ -224,27 +218,19 @@ const AddTaskModal = ({
         }
       >
 
-        {/* Drag indicator */}
 
         <div className="drag-line"></div>
 
-        {/* Header */}
 
         <h2>
           Add New Task
         </h2>
-
-        {/* ==========================
-            SCROLLABLE FORM
-        ========================== */}
 
         <form
           id="taskForm"
           ref={formRef}
           onSubmit={handleSubmit}
         >
-
-          {/* TASK NAME */}
 
           <input
             type="text"
@@ -257,8 +243,6 @@ const AddTaskModal = ({
             required
           />
 
-          {/* DESCRIPTION */}
-
           <textarea
             name="description"
             placeholder="Description"
@@ -266,8 +250,6 @@ const AddTaskModal = ({
             onChange={handleChange}
             onFocus={handleFocus}
           />
-
-          {/* CATEGORY */}
 
           <select
             name="category"
@@ -294,7 +276,6 @@ const AddTaskModal = ({
 
           </select>
 
-          {/* PRIORITY */}
 
           <select
             name="priority"
@@ -317,7 +298,6 @@ const AddTaskModal = ({
 
           </select>
 
-          {/* DATE */}
 
           <input
             type="date"
@@ -327,7 +307,6 @@ const AddTaskModal = ({
             onFocus={handleFocus}
           />
 
-          {/* TIME */}
 
           <div className="time-row">
 
@@ -349,7 +328,6 @@ const AddTaskModal = ({
 
           </div>
 
-          {/* TEMPLATE */}
 
           <label className="template-option">
 
@@ -368,12 +346,14 @@ const AddTaskModal = ({
 
           </label>
 
-          {/* SUBMIT */}
 
           <button
             type="submit"
+            disabled={submitting}
           >
-            Create Task
+            {submitting
+              ? "Saving..."
+              : "Create Task"}
           </button>
 
         </form>

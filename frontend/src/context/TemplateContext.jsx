@@ -1,267 +1,495 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
+  useCallback,
+  useRef,
 } from "react";
 
+import TemplateContext
+  from "./templateContextBase";
+
+import { useAuth } from "./AuthContext";
+
+import { useTasks } from "../hooks/useTasks";
+
+import useAppLifecycle
+  from "../hooks/useAppLifecycle";
+
 import {
-  getTemplates,
-  createTemplate,
-  updateTemplate,
-  deleteTemplate,
-  useTemplate,
-} from "../services/templateApi";
+  getAuthToken,
+} from "../services/sessionStorage";
 
-const TemplateContext = createContext();
+import {
+  getLocalTemplates,
+  getLocalTemplate,
+  getPendingTemplates,
+  createLocalTemplate,
+  updateLocalTemplate,
+  deleteLocalTemplate,
+} from "../services/templateStorage/androidTemplateStorage";
 
-export const useTemplates = () =>
-  useContext(TemplateContext);
+import {
+  synchronizeTemplates,
+  assertTemplateSession,
+} from "../services/templateSync";
 
-export const TemplateProvider = ({
+
+export function TemplateProvider({
   children,
-}) => {
+}) {
+  const { user } = useAuth();
+
+  const ownerId = String(
+    user?._id || user?.id || ""
+  );
+
+  return (
+    <AccountTemplateProvider
+      key={ownerId || "anonymous"}
+      ownerId={ownerId}
+    >
+      {children}
+    </AccountTemplateProvider>
+  );
+}
+
+
+function AccountTemplateProvider({
+  ownerId,
+  children,
+}) {
+  const { addTask } = useTasks();
 
   const [templates, setTemplates] =
     useState([]);
 
   const [loading, setLoading] =
-    useState(true);
+    useState(Boolean(ownerId));
 
-  // ==========================
-  // LOAD TEMPLATES
+  const [syncing, setSyncing] =
+    useState(false);
 
-  const loadTemplates =
+  const [syncError, setSyncError] =
+    useState(false);
+
+  const [pendingCount, setPendingCount] =
+    useState(0);
+
+  const mounted = useRef(false);
+
+  const syncRunning = useRef(false);
+
+  const lifecycle = useAppLifecycle();
+
+  const {
+    initialized,
+    isOnline,
+    isActive,
+  } = lifecycle;
+
+
+  const refreshLocalTemplates = useCallback(
     async () => {
-
-      try {
-
-        setLoading(true);
-
-        const data =
-          await getTemplates();
-
-        setTemplates(
-          Array.isArray(data)
-            ? data
-            : []
-        );
-
-      } catch (error) {
-
-        console.error(
-          "Load Templates Error:",
-          error
-        );
-
-      } finally {
-
-        setLoading(false);
-
+      if (!ownerId) {
+        return [];
       }
 
-    };
+      const token = getAuthToken();
 
-  useEffect(() => {
+      assertTemplateSession(
+        ownerId,
+        token
+      );
 
-    loadTemplates();
+      const data =
+        await getLocalTemplates(ownerId);
 
-  }, []);
+      const pending =
+        await getPendingTemplates(ownerId);
 
-  // ==========================
-  // CREATE TEMPLATE
-  // ==========================
+      assertTemplateSession(
+        ownerId,
+        token
+      );
 
-  const addTemplate =
-    async (taskData) => {
+      if (mounted.current) {
+        setTemplates(data);
 
-      try {
-
-        const template =
-          await createTemplate({
-
-            title: taskData.title,
-
-            description:
-              taskData.description,
-
-            category:
-              taskData.category,
-
-            priority:
-              taskData.priority,
-
-            date:
-              taskData.date,
-
-            startTime:
-              taskData.startTime,
-
-            endTime:
-              taskData.endTime,
-
-          });
-
-        setTemplates((prev) => [
-
-          template,
-
-          ...prev,
-
-        ]);
-
-        return template;
-
-      } catch (error) {
-
-        console.error(
-          "Create Template Error:",
-          error
-        );
-
-        throw error;
-
+        setPendingCount(pending.length);
       }
 
-    };
-
-  // ==========================
-  // UPDATE TEMPLATE
-  // ==========================
-
-  const editTemplate =
-    async (id, data) => {
-
-      try {
-
-        const updated =
-          await updateTemplate(
-            id,
-            data
-          );
-
-        setTemplates((prev) =>
-
-          prev.map((template) =>
-
-            template._id === id
-
-              ? updated
-
-              : template
-
-          )
-
-        );
-
-        return updated;
-
-      } catch (error) {
-
-        console.error(
-          "Update Template Error:",
-          error
-        );
-
-        throw error;
-
-      }
-
-    };
-
-  // ==========================
-  // DELETE TEMPLATE
-  // ==========================
-
-  const removeTemplate =
-    async (id) => {
-
-      try {
-
-        await deleteTemplate(id);
-
-        setTemplates((prev) =>
-
-          prev.filter(
-
-            (template) =>
-
-              template._id !== id
-
-          )
-
-        );
-
-      } catch (error) {
-
-        console.error(
-          "Delete Template Error:",
-          error
-        );
-
-        throw error;
-
-      }
-
-    };
-
-  // ==========================
-  // USE TEMPLATE
-  // ==========================
-
-  const createFromTemplate =
-    async (id, date) => {
-
-      try {
-
-        return await useTemplate(
-          id,
-          date
-        );
-
-      } catch (error) {
-
-        console.error(
-          "Use Template Error:",
-          error
-        );
-
-        throw error;
-
-      }
-
-    };
-
-  return (
-
-    <TemplateContext.Provider
-
-      value={{
-
-        templates,
-
-        loading,
-
-        loadTemplates,
-
-        addTemplate,
-
-        editTemplate,
-
-        removeTemplate,
-
-        createFromTemplate,
-
-      }}
-
-    >
-
-      {children}
-
-    </TemplateContext.Provider>
-
+      return data;
+    },
+    [ownerId]
   );
 
-};
+  const loadTemplates = useCallback(
+    async () => {
+      if (!ownerId) {
+        return;
+      }
 
-export default TemplateContext;
+      try {
+        await refreshLocalTemplates();
+
+      } catch (error) {
+        console.warn(
+          "[TemplateContext] Load failed:",
+          error.name
+        );
+
+        if (mounted.current) {
+          setSyncError(true);
+        }
+
+      } finally {
+        if (mounted.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [
+      ownerId,
+      refreshLocalTemplates,
+    ]
+  );
+
+  const syncTemplates = useCallback(
+    async () => {
+      if (
+        !ownerId ||
+        !initialized ||
+        !isOnline ||
+        !isActive ||
+        !mounted.current ||
+        syncRunning.current
+      ) {
+        return;
+      }
+
+      const token = getAuthToken();
+
+      if (!token) {
+        return;
+      }
+
+      syncRunning.current = true;
+
+      try {
+        assertTemplateSession(
+          ownerId,
+          token
+        );
+
+        setSyncing(true);
+
+        const result =
+          await synchronizeTemplates(
+            ownerId,
+            token
+          );
+
+        assertTemplateSession(
+          ownerId,
+          token
+        );
+
+        await refreshLocalTemplates();
+
+        if (mounted.current) {
+          setSyncError(
+            result.deferred > 0
+          );
+        }
+
+      } catch (error) {
+        console.warn(
+          `[TemplateContext] Sync postponed. ` +
+          `Status: ${
+            error.response?.status ?? "none"
+          }, ` +
+          `Code: ${
+            error.code ?? "none"
+          }, ` +
+          `Type: ${
+            error.name ?? "unknown"
+          }`
+        );
+
+        if (mounted.current) {
+          setSyncError(true);
+        }
+
+        try {
+          assertTemplateSession(
+            ownerId,
+            token
+          );
+
+          await refreshLocalTemplates();
+
+        } catch {
+          // Session or database unavailable.
+        }
+
+      } finally {
+        syncRunning.current = false;
+
+        if (mounted.current) {
+          setSyncing(false);
+        }
+      }
+    },
+    [
+      ownerId,
+      initialized,
+      isOnline,
+      isActive,
+      refreshLocalTemplates,
+    ]
+  );
+
+
+  useEffect(() => {
+    mounted.current = true;
+
+    const timer = ownerId
+      ? setTimeout(() => {
+          if (mounted.current) {
+            void loadTemplates();
+          }
+        }, 0)
+      : null;
+
+    return () => {
+      mounted.current = false;
+
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [
+    ownerId,
+    loadTemplates,
+  ]);
+
+
+  useEffect(() => {
+    if (
+      !ownerId ||
+      !initialized ||
+      !isOnline ||
+      !isActive
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const runSync = () => {
+      if (
+        !cancelled &&
+        mounted.current
+      ) {
+        void syncTemplates();
+      }
+    };
+
+    const initialTimer = setTimeout(
+      runSync,
+      0
+    );
+
+    const retryTimer = setInterval(
+      runSync,
+      30000
+    );
+
+    return () => {
+      cancelled = true;
+
+      clearTimeout(initialTimer);
+      clearInterval(retryTimer);
+    };
+  }, [
+    ownerId,
+    initialized,
+    isOnline,
+    isActive,
+    syncTemplates,
+  ]);
+
+
+  const addTemplate = async (
+    templateData
+  ) => {
+    const token = getAuthToken();
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    const template =
+      await createLocalTemplate(
+        ownerId,
+        templateData
+      );
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    await refreshLocalTemplates();
+
+    void syncTemplates();
+
+    return template;
+  };
+
+
+  const editTemplate = async (
+    id,
+    changes
+  ) => {
+    const token = getAuthToken();
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    const updated =
+      await updateLocalTemplate(
+        ownerId,
+        id,
+        changes
+      );
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    await refreshLocalTemplates();
+
+    void syncTemplates();
+
+    return updated;
+  };
+
+
+  const removeTemplate = async (id) => {
+    const token = getAuthToken();
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    await deleteLocalTemplate(
+      ownerId,
+      id
+    );
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    await refreshLocalTemplates();
+
+    void syncTemplates();
+  };
+
+
+  const createFromTemplate = async (
+    id,
+    date
+  ) => {
+    const token = getAuthToken();
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    const template =
+      await getLocalTemplate(
+        ownerId,
+        id
+      );
+
+    assertTemplateSession(
+      ownerId,
+      token
+    );
+
+    if (!template) {
+      throw new Error(
+        "Template not found"
+      );
+    }
+
+    if (
+      typeof date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date)
+    ) {
+      throw new Error(
+        "Valid task date is required"
+      );
+    }
+
+
+    const task = await addTask({
+      title: template.title,
+
+      description: template.description,
+
+      category: template.category,
+
+      priority: template.priority,
+
+      date,
+
+      startTime: template.startTime,
+
+      endTime: template.endTime,
+
+      completed: false,
+      isTemplate: false,
+    });
+
+    console.info(
+      "[TemplateContext] Task created from local template"
+    );
+
+    return task;
+  };
+
+  return (
+    <TemplateContext.Provider
+      value={{
+        templates,
+        loading,
+
+        syncing,
+        syncError,
+        pendingCount,
+
+        isOffline: !isOnline,
+
+        loadTemplates,
+        syncTemplates,
+
+        addTemplate,
+        editTemplate,
+        removeTemplate,
+        createFromTemplate,
+      }}
+    >
+      {children}
+    </TemplateContext.Provider>
+  );
+}
