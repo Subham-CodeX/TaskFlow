@@ -180,7 +180,10 @@ function AccountNotesProvider({
       } catch (error) {
         console.warn(
           `[NotesContext] Sync postponed. ` +
-          `Status: ${error.response?.status ?? "unknown"}`
+          `Status: ${error.response?.status ?? "none"}, ` +
+          `Code: ${error.code ?? "none"}, ` +
+          `Type: ${error.name ?? "unknown"}, ` +
+          `Reason: ${error.message ?? "unknown"}`
         );
 
         if (mounted.current) {

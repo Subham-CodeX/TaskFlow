@@ -146,13 +146,11 @@ function AccountTaskProvider({
 
       } catch (error) {
         console.warn(
-          "[TaskContext] Sync postponed",
-          {
-            status:
-              error.response?.status ?? null,
-
-            code: error.code ?? null,
-          }
+          `[TaskContext] Sync postponed. ` +
+          `Status: ${error.response?.status ?? "none"}, ` +
+          `Code: ${error.code ?? "none"}, ` +
+          `Type: ${error.name ?? "unknown"}, ` +
+          `Reason: ${error.message ?? "unknown"}`
         );
 
         if (mounted.current) {

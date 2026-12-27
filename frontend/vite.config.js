@@ -43,6 +43,16 @@ export default defineConfig(({ mode }) => {
           )
         ),
 
+
+        "@taskflow/workspace": fileURLToPath(
+          new URL(
+            isAndroid
+              ? "./src/platform/workspace.android.jsx"
+              : "./src/platform/workspace.web.jsx",
+            import.meta.url
+          )
+        ),
+
       },
     },
 

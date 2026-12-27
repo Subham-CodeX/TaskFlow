@@ -239,3 +239,52 @@
   font-size: 10px;
   font-weight: 600;
 }
+
+
+.note-card-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+}
+
+.note-card-footer small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.note-card-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.note-card-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+}
+
+.note-pending-label {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #d9770615;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.note-card-actions button.note-favorite-active {
+  color: #b45309;
+}

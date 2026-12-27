@@ -4,14 +4,10 @@ import { Toaster } from "react-hot-toast";
 import { registerSW } from "@taskflow/pwa";
 import "./index.css";
 import App from "./App.jsx";
-import { TemplateProvider } from "./context/TemplateContext";
-// import { NotesProvider } from "./context/NotesContext";
 
-
-console.warn(
-  "[TASKFLOW BUILD] OFFLINE-AUTH-V3"
+console.info(
+  "[TASKFLOW BUILD] ANDROID-FIRST-V1"
 );
-
 
 async function bootstrapTaskFlow() {
   try {
@@ -19,34 +15,29 @@ async function bootstrapTaskFlow() {
       immediate: true,
     });
 
-    // Stop mounting React if cache migration
-    // requires an application reload.
-
     if (reloading === true) {
       return;
     }
+
   } catch (error) {
     console.error(
       "[TaskFlow] Startup preparation failed:",
-      error
+      error?.message
     );
   }
-
 
   createRoot(
     document.getElementById("root")
   ).render(
     <StrictMode>
-        <TemplateProvider>
-         
-            <App />
 
-            <Toaster
-              position="top-right"
-              reverseOrder={false}
-            />
-        
-        </TemplateProvider>
+      <App />
+
+      <Toaster
+        position="top-right"
+        reverseOrder={false}
+      />
+
     </StrictMode>
   );
 }

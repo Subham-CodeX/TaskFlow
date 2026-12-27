@@ -24,6 +24,10 @@ import {
   useAuth,
 } from "../context/AuthContext";
 
+import {
+  workspaceEnabled,
+} from "../platform/workspaceConfig";
+
 import "../styles/profile.css";
 
 export default function Profile() {
@@ -41,9 +45,6 @@ export default function Profile() {
     logout,
   } = useAuth();
 
-  // =====================================
-  // LOGOUT
-  // =====================================
 
   const handleLogout = () => {
     logout();
@@ -74,9 +75,6 @@ export default function Profile() {
     .filter(Boolean)
     .join(", ");
 
-  // =====================================
-  // AVATAR
-  // =====================================
 
   const avatar =
     user.profileImage ||
@@ -89,34 +87,30 @@ export default function Profile() {
 
       <div className="profile-card">
 
-        {/* =========================
-            HEADER
-        ========================= */}
 
         <div className="profile-title">
+                      
+            {workspaceEnabled && (
+              <button
+                type="button"
+                className="profile-back-button"
+                onClick={() => navigate("/")}
+                aria-label="Back to home"
+              >
+                ←
+              </button>
+            )}
 
-          {/* BACK TO HOME */}
-          <button
-            type="button"
-            className="profile-back-button"
-            onClick={() =>
-              navigate("/")
-            }
-            aria-label="Back to home"
-          >
-            ←
-          </button>
-
-          <button
-            type="button"
-            className="profile-menu-button"
-            onClick={() =>
-              setIsMenuOpen(true)
-            }
-            aria-label="Open profile menu"
-          >
-            <FaBars />
-          </button>
+            {workspaceEnabled && (
+              <button
+                type="button"
+                className="profile-menu-button"
+                onClick={() => setIsMenuOpen(true)}
+                aria-label="Open profile menu"
+              >
+                <FaBars />
+              </button>
+            )}
 
           <h1>Profile</h1>
 
@@ -126,9 +120,6 @@ export default function Profile() {
 
         </div>
 
-        {/* =========================
-            AVATAR
-        ========================= */}
 
         <div className="profile-avatar-wrapper">
 
@@ -140,9 +131,6 @@ export default function Profile() {
 
         </div>
 
-        {/* =========================
-            NAME
-        ========================= */}
 
         <h2 className="profile-name">
           {user.name}
@@ -152,9 +140,6 @@ export default function Profile() {
           {user.role || "Other"}
         </p>
 
-        {/* =========================
-            INFO
-        ========================= */}
 
         <div className="profile-info-box">
 
@@ -205,9 +190,6 @@ export default function Profile() {
 
         </div>
 
-        {/* =========================
-            BIO
-        ========================= */}
 
         {user.bio && (
           <div className="profile-bio">
@@ -219,9 +201,6 @@ export default function Profile() {
           </div>
         )}
 
-        {/* =========================
-            HOBBIES
-        ========================= */}
 
         {user.hobbies?.length > 0 && (
           <div className="profile-hobbies">
@@ -246,9 +225,27 @@ export default function Profile() {
           </div>
         )}
 
-        {/* =========================
-            ACTIONS
-        ========================= */}
+
+        {!workspaceEnabled && (
+          <div className="profile-app-notice">
+
+            <h3>
+              Your productivity workspace
+            </h3>
+
+            <p>
+              Tasks, Sticky Notes, Templates,
+              Analytics and Chat are exclusively
+              available in the TaskFlow Android app.
+            </p>
+
+            <p>
+              Sign in to the Android app using
+              this same TaskFlow account.
+            </p>
+
+          </div>
+        )}
 
         <div className="profile-actions">
 
@@ -293,11 +290,8 @@ export default function Profile() {
 
       </div>
 
-      {/* =========================
-          MOBILE QUICK MENU
-      ========================= */}
 
-      {isMenuOpen && (
+      {workspaceEnabled && isMenuOpen && (
 
         <div
           className="profile-menu-overlay"
