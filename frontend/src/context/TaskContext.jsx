@@ -109,6 +109,36 @@ function AccountTaskProvider({
     [ownerId]
   );
 
+  useEffect(() => {
+  if (!ownerId || !isAndroid) {
+    return;
+  }
+
+  const refresh = () => {
+    void refreshLocalTasks().catch(() => {
+      console.warn(
+        "[TaskContext] Resume refresh postponed"
+      );
+    });
+  };
+
+  window.addEventListener(
+    "taskflow:android-resume",
+    refresh
+  );
+
+  return () => {
+    window.removeEventListener(
+      "taskflow:android-resume",
+      refresh
+    );
+  };
+
+}, [
+  ownerId,
+  refreshLocalTasks,
+]);
+
 
   const syncTasks = useCallback(
     async () => {

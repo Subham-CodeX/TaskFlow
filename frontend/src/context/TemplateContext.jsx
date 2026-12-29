@@ -123,6 +123,36 @@ function AccountTemplateProvider({
     [ownerId]
   );
 
+  useEffect(() => {
+  if (!ownerId) {
+    return;
+  }
+
+  const refresh = () => {
+    void refreshLocalTemplates().catch(() => {
+      console.warn(
+        "[TemplateContext] Resume refresh postponed"
+      );
+    });
+  };
+
+  window.addEventListener(
+    "taskflow:android-resume",
+    refresh
+  );
+
+  return () => {
+    window.removeEventListener(
+      "taskflow:android-resume",
+      refresh
+    );
+  };
+
+}, [
+  ownerId,
+  refreshLocalTemplates,
+]);
+
   const loadTemplates = useCallback(
     async () => {
       if (!ownerId) {

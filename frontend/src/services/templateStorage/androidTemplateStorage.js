@@ -5,6 +5,10 @@ import {
 
 import { Capacitor } from "@capacitor/core";
 
+import {
+  scheduleProductivitySync,
+} from "../productivityBackgroundSync";
+
 const sqlite = new SQLiteConnection(
   CapacitorSQLite
 );
@@ -325,6 +329,8 @@ export const createLocalTemplate = (
       "[TemplateSQLite] Template created"
     );
 
+    await scheduleProductivitySync(ownerId);
+
     return {
       ...template,
       syncStatus: "pending",
@@ -378,6 +384,8 @@ export const updateLocalTemplate = (
       "[TemplateSQLite] Template updated"
     );
 
+    await scheduleProductivitySync(ownerId);
+
     return {
       ...template,
       syncStatus: "pending",
@@ -409,6 +417,8 @@ export const deleteLocalTemplate = (
     console.info(
       "[TemplateSQLite] Template deleted"
     );
+
+    await scheduleProductivitySync(ownerId);
   });
 
 

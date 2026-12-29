@@ -2,7 +2,6 @@ package com.subham.taskflow;
 
 import android.os.Bundle;
 import android.webkit.WebView;
-
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -16,10 +15,15 @@ public class MainActivity extends BridgeActivity {
                 BackgroundSyncPlugin.class
         );
 
+        registerPlugin(
+                ProductivitySyncPlugin.class
+        );
+
         super.onCreate(
                 savedInstanceState
         );
     }
+
 
     @Override
     public void onResume() {

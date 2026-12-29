@@ -5,6 +5,10 @@ import {
 
 import { Capacitor } from "@capacitor/core";
 
+import {
+  scheduleProductivitySync,
+} from "../productivityBackgroundSync";
+
 const sqlite = new SQLiteConnection(
   CapacitorSQLite
 );
@@ -242,6 +246,7 @@ export const createLocalTask = (
     );
 
     console.info("[TaskSQLite] Task created");
+    await scheduleProductivitySync(ownerId);
 
     return {
       ...task,
@@ -290,6 +295,7 @@ export const updateLocalTask = (
     );
 
     console.info("[TaskSQLite] Task updated");
+    await scheduleProductivitySync(ownerId);
 
     return {
       ...task,
@@ -318,6 +324,7 @@ export const deleteLocalTask = (
     );
 
     console.info("[TaskSQLite] Task deleted");
+    await scheduleProductivitySync(ownerId);
   });
 
 export const getPendingTasks = (ownerId) =>

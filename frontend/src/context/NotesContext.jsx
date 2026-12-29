@@ -135,6 +135,36 @@ function AccountNotesProvider({
     [ownerId]
   );
 
+  useEffect(() => {
+  if (!ownerId || !isAndroid) {
+    return;
+  }
+
+  const refresh = () => {
+    void refreshLocalNotes().catch(() => {
+      console.warn(
+        "[NotesContext] Resume refresh postponed"
+      );
+    });
+  };
+
+  window.addEventListener(
+    "taskflow:android-resume",
+    refresh
+  );
+
+  return () => {
+    window.removeEventListener(
+      "taskflow:android-resume",
+      refresh
+    );
+  };
+
+}, [
+  ownerId,
+  refreshLocalNotes,
+]);
+
 
   const syncNotes = useCallback(
     async () => {

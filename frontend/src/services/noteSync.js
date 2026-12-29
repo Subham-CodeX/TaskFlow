@@ -12,6 +12,10 @@ import {
   mergeServerNotes,
 } from "./noteStorage/androidNoteStorage";
 
+import {
+  withProductivitySyncLock,
+} from "./productivityBackgroundSync";
+
 const API_URL =
   `${import.meta.env.VITE_API_URL}/api`;
 
@@ -274,9 +278,18 @@ export const synchronizeNotes = (
     return existing;
   }
 
-  const operation = performSync(
+  const operation = withProductivitySyncLock(
     ownerId,
-    token
+
+    () => performSync(
+      ownerId,
+      token
+    ),
+
+    () => assertNoteSession(
+      ownerId,
+      token
+    )
   ).finally(() => {
     if (
       activeSyncs.get(ownerId) === operation

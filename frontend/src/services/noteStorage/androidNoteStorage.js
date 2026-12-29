@@ -5,6 +5,10 @@ import {
 
 import { Capacitor } from "@capacitor/core";
 
+import {
+  scheduleProductivitySync,
+} from "../productivityBackgroundSync";
+
 const sqlite = new SQLiteConnection(
   CapacitorSQLite
 );
@@ -271,6 +275,8 @@ export const createLocalNote = (
       "[NoteSQLite] Note created"
     );
 
+    await scheduleProductivitySync(ownerId);
+
     return {
       ...note,
       syncStatus: "pending",
@@ -344,6 +350,8 @@ export const updateLocalNote = (
       "[NoteSQLite] Note updated"
     );
 
+    await scheduleProductivitySync(ownerId);
+
     return {
       ...note,
       syncStatus: "pending",
@@ -372,6 +380,8 @@ export const deleteLocalNote = (
     console.info(
       "[NoteSQLite] Note deleted"
     );
+
+    await scheduleProductivitySync(ownerId);
   });
 
 

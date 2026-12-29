@@ -72,12 +72,47 @@ public final class ProductivitySyncWorker
                 status >= 500;
     }
 
-    @NonNull
-    @Override
-    public Result doWork() {
+
+        @NonNull
+        @Override
+        public Result doWork() {
+
+        if (isStopped()) {
+                return Result.success();
+        }
+
+        String lease =
+                ProductivitySyncCoordinator
+                        .tryAcquire();
+
+        if (lease == null) {
+
+                Log.i(
+                        TAG,
+                        "Productivity sync busy. Retrying later"
+                );
+
+                return Result.retry();
+        }
+
+        try {
+
+                return performSynchronization();
+
+        } finally {
+
+                ProductivitySyncCoordinator
+                        .release(lease);
+        }
+        }
+
+
+        @NonNull
+        private Result performSynchronization() {
 
         Context context =
                 getApplicationContext();
+
 
         String scheduledOwner =
                 getInputData().getString(

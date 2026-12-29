@@ -5,6 +5,11 @@ import {
   cancelAllBackgroundSync,
 } from "./backgroundSync";
 
+import {
+  cancelProductivitySync,
+  cancelAllProductivitySync,
+} from "./productivityBackgroundSync";
+
 console.warn(
   "[TASKFLOW SESSION] NATIVE STORAGE LOADED"
 );
@@ -157,9 +162,15 @@ export const saveSession = async (token, user) => {
         String(previousOwnerId) !== String(userId)
       ) {
         try {
-          await cancelBackgroundSync(
-            String(previousOwnerId)
-          );
+         await Promise.allSettled([
+            cancelBackgroundSync(
+              String(previousOwnerId)
+            ),
+
+            cancelProductivitySync(
+              String(previousOwnerId)
+            ),
+          ]);
         } catch (error) {
           console.warn(
             "[Session] Previous background sync cancellation failed",
@@ -341,11 +352,23 @@ export const clearSession = async () => {
             String(previousOwnerId)
           )
         ) {
-          await cancelBackgroundSync(
-            String(previousOwnerId)
-          );
+
+          await Promise.allSettled([
+            cancelBackgroundSync(
+              String(previousOwnerId)
+            ),
+
+            cancelProductivitySync(
+              String(previousOwnerId)
+            ),
+          ]);
+
         } else {
-          await cancelAllBackgroundSync();
+
+          await Promise.allSettled([
+            cancelAllBackgroundSync(),
+            cancelAllProductivitySync(),
+          ]);
         }
       } catch (error) {
         console.warn(

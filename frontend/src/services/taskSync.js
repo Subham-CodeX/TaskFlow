@@ -12,6 +12,10 @@ import {
   mergeServerTasks,
 } from "./taskStorage/androidTaskStorage";
 
+import {
+  withProductivitySyncLock,
+} from "./productivityBackgroundSync";
+
 const API_URL =
   `${import.meta.env.VITE_API_URL}/api`;
 
@@ -248,9 +252,18 @@ export const synchronizeTasks = (
     return existing;
   }
 
-  const operation = performSync(
+  const operation = withProductivitySyncLock(
     ownerId,
-    token
+
+    () => performSync(
+      ownerId,
+      token
+    ),
+
+    () => assertTaskSession(
+      ownerId,
+      token
+    )
   ).finally(() => {
     if (
       activeSyncs.get(ownerId) === operation

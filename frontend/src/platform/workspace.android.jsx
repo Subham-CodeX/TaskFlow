@@ -24,6 +24,9 @@ import {
   requestNotificationPermission,
 } from "../services/notificationService";
 
+import ProductivitySyncBridge
+  from "../components/productivity/ProductivitySyncBridge";
+
 export {
   default as Layout,
 } from "../components/Layout";
@@ -77,6 +80,7 @@ export function WorkspaceProvider({
         <TemplateProvider>
 
           <ChatSyncBridge />
+          <ProductivitySyncBridge />
 
           {children}
 
