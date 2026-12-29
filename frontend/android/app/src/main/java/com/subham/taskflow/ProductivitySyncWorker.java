@@ -83,17 +83,35 @@ public final class ProductivitySyncWorker
 
         String lease =
                 ProductivitySyncCoordinator
-                        .tryAcquire();
+                        .tryAcquire(
+                                ProductivitySyncCoordinator
+                                        .SyncSource.BACKGROUND
+                        );
 
+        
         if (lease == null) {
 
                 Log.i(
                         TAG,
-                        "Productivity sync busy. Retrying later"
+
+                        "Productivity sync busy. " +
+
+                                "Owner: " +
+
+                                ProductivitySyncCoordinator
+                                        .getActiveSource() +
+
+                                ", Held: " +
+
+                                ProductivitySyncCoordinator
+                                        .getHeldDurationMs() +
+
+                                " ms. Retrying later"
                 );
 
                 return Result.retry();
         }
+
 
         try {
 

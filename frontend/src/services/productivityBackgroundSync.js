@@ -135,6 +135,56 @@ const delay = (milliseconds) =>
     setTimeout(resolve, milliseconds);
   });
 
+
+const releaseProductivityLease = async (
+  lease
+) => {
+  if (!lease) {
+    return false;
+  }
+
+  for (
+    let attempt = 0;
+    attempt < 3;
+    attempt++
+  ) {
+    try {
+      const result =
+        await ProductivitySync.releaseSync({
+          lease,
+        });
+
+      if (result?.released === true) {
+        return true;
+      }
+
+
+      return true;
+
+    } catch (error) {
+      console.warn(
+        "[ProductivitySync] Lock release attempt failed:",
+
+        attempt + 1,
+
+        error?.name || "Error"
+      );
+
+      if (attempt < 2) {
+        await delay(
+          250 * (attempt + 1)
+        );
+      }
+    }
+  }
+
+  console.error(
+    "[ProductivitySync] Lock release could not be confirmed"
+  );
+
+  return false;
+};
+
 export const withProductivitySyncLock = (
   ownerId,
   operation,
@@ -193,17 +243,9 @@ export const withProductivitySyncLock = (
         return await operation();
 
       } finally {
-        try {
-          await ProductivitySync.releaseSync({
-            lease,
-          });
-
-        } catch (error) {
-          console.warn(
-            "[ProductivitySync] Lock release failed:",
-            error?.name || "Error"
-          );
-        }
+        await releaseProductivityLease(
+          lease
+        );
       }
     }
   );
@@ -212,3 +254,29 @@ export const withProductivitySyncLock = (
 
   return result;
 };
+
+export const getProductivitySyncStatus =
+  async () => {
+    if (!isAndroid()) {
+      return {
+        busy: false,
+        source: "NONE",
+        heldDurationMs: 0,
+      };
+    }
+
+    try {
+      return await ProductivitySync
+        .getSyncStatus();
+
+    } catch (error) {
+      console.warn(
+        "[ProductivitySync] Status unavailable:",
+
+        error?.name || "Error"
+      );
+
+      return null;
+    }
+  };
+

@@ -233,8 +233,11 @@ public class ProductivitySyncPlugin
             requireOwner(call);
 
             String lease =
-                    ProductivitySyncCoordinator
-                            .tryAcquire();
+                ProductivitySyncCoordinator
+                        .tryAcquire(
+                                ProductivitySyncCoordinator
+                                        .SyncSource.FOREGROUND
+                        );
 
             JSObject result =
                     new JSObject();
@@ -285,4 +288,38 @@ public class ProductivitySyncPlugin
 
         call.resolve(result);
     }
+
+    
+@PluginMethod
+public void getSyncStatus(
+        PluginCall call
+) {
+
+    JSObject result =
+            new JSObject();
+
+    result.put(
+            "busy",
+
+            ProductivitySyncCoordinator
+                    .isBusy()
+    );
+
+    result.put(
+            "source",
+
+            ProductivitySyncCoordinator
+                    .getActiveSource()
+    );
+
+    result.put(
+            "heldDurationMs",
+
+            ProductivitySyncCoordinator
+                    .getHeldDurationMs()
+    );
+
+    call.resolve(result);
+}
+
 }
