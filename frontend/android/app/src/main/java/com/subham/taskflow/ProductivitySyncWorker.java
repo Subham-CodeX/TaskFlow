@@ -1,0 +1,652 @@
+package com.subham.taskflow;
+
+import android.content.Context;
+import android.os.SystemClock;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+
+import org.json.JSONObject;
+
+import java.util.List;
+
+
+public final class ProductivitySyncWorker
+        extends Worker {
+
+    private static final String TAG =
+            "ProductivitySyncWorker";
+
+    private static final int BATCH_SIZE = 20;
+
+    private static final int MAX_RECORDS_PER_MODULE =
+            200;
+
+    private static final long MAX_RUNTIME_MS =
+            4 * 60 * 1000L;
+
+
+    public ProductivitySyncWorker(
+            @NonNull Context context,
+            @NonNull WorkerParameters parameters
+    ) {
+
+        super(context, parameters);
+    }
+
+
+    private boolean sessionIsCurrent(
+            NativeChatSession session
+    ) {
+
+        return !isStopped() &&
+
+                session != null &&
+
+                session.isCurrent(
+                        getApplicationContext()
+                );
+    }
+
+    private boolean runtimeExceeded(
+            long startedAt
+    ) {
+
+        return SystemClock.elapsedRealtime()
+                - startedAt >= MAX_RUNTIME_MS;
+    }
+
+    private boolean isTemporaryFailure(
+            int status
+    ) {
+
+        return status == 408 ||
+
+                status == 425 ||
+
+                status == 429 ||
+
+                status >= 500;
+    }
+
+    @NonNull
+    @Override
+    public Result doWork() {
+
+        Context context =
+                getApplicationContext();
+
+        String scheduledOwner =
+                getInputData().getString(
+                        ProductivitySyncScheduler.OWNER_KEY
+                );
+
+        NativeChatSession session =
+                NativeChatSession.read(context);
+
+
+        if (
+                scheduledOwner == null ||
+
+                session == null ||
+
+                !scheduledOwner.equals(
+                        session.ownerId
+                )
+        ) {
+
+            Log.i(
+                    TAG,
+                    "Scheduled account unavailable"
+            );
+
+            return Result.success();
+        }
+
+
+        Log.i(
+                TAG,
+                "Native productivity sync started"
+        );
+
+        Log.i(
+                TAG,
+                "Scheduled account validated"
+        );
+
+
+        long startedAt =
+                SystemClock.elapsedRealtime();
+
+        int totalSynchronized = 0;
+        int totalDeferred = 0;
+        int totalSkipped = 0;
+        long totalRemaining = 0;
+        boolean retryRequired = false;
+
+
+        for (
+                ProductivityModule module :
+                ProductivityModule.values()
+        ) {
+
+            if (!sessionIsCurrent(session)) {
+
+                Log.i(
+                        TAG,
+                        "Session changed. Sync stopped"
+                );
+
+                return Result.success();
+            }
+
+
+            if (runtimeExceeded(startedAt)) {
+
+                Log.i(
+                        TAG,
+                        "Runtime limit reached"
+                );
+
+                return Result.retry();
+            }
+
+
+            if (
+                    !NativeProductivityOutbox.databaseExists(
+                            context,
+                            module
+                    )
+            ) {
+
+                Log.i(
+                        TAG,
+                        module.name() +
+                                ": Database unavailable"
+                );
+
+                continue;
+            }
+
+
+            int synchronizedCount = 0;
+            int deferredCount = 0;
+            int skippedCount = 0;
+            int scannedCount = 0;
+            String cursor = null;
+
+            boolean moduleInterrupted = false;
+
+
+            try (
+                    NativeProductivityOutbox outbox =
+                            new NativeProductivityOutbox(
+                                    context,
+                                    module
+                            )
+            ) {
+
+                long pending =
+                        outbox.countPendingRecords(
+                                session.ownerId
+                        );
+
+                Log.i(
+                        TAG,
+
+                        module.name() +
+
+                                ": Pending records: " +
+
+                                pending
+                );
+
+
+                while (
+                        scannedCount <
+                                MAX_RECORDS_PER_MODULE
+                ) {
+
+                    if (!sessionIsCurrent(session)) {
+
+                        return Result.success();
+                    }
+
+
+                    if (runtimeExceeded(startedAt)) {
+
+                        retryRequired = true;
+
+                        break;
+                    }
+
+
+                    int limit = Math.min(
+
+                            BATCH_SIZE,
+
+                            MAX_RECORDS_PER_MODULE -
+                                    scannedCount
+                    );
+
+
+                    List<NativeProductivityOutbox.PendingRecord>
+                            records =
+                            outbox.getPendingRecords(
+
+                                    session.ownerId,
+
+                                    limit,
+
+                                    cursor
+                            );
+
+
+                    if (records.isEmpty()) {
+
+                        break;
+                    }
+
+
+                    for (
+                            NativeProductivityOutbox.PendingRecord
+                                    record : records
+                    ) {
+
+                        cursor = record.recordId;
+
+                        scannedCount++;
+
+
+                        if (!sessionIsCurrent(session)) {
+
+                            return Result.success();
+                        }
+
+
+                        if (runtimeExceeded(startedAt)) {
+
+                            retryRequired = true;
+
+                            moduleInterrupted = true;
+
+                            break;
+                        }
+
+
+                        if (!outbox.isCurrent(record)) {
+
+                            skippedCount++;
+
+                            continue;
+                        }
+
+
+                        try {
+
+                            boolean acknowledged;
+
+
+                            if (record.deleted) {
+
+                                NativeProductivityApi.deleteRecord(
+
+                                        session,
+
+                                        module,
+
+                                        record
+                                );
+
+
+                                if (!sessionIsCurrent(session)) {
+
+                                    return Result.success();
+                                }
+
+
+                                acknowledged =
+                                        outbox.acknowledgeDeletion(
+                                                record
+                                        );
+
+                            } else {
+
+
+                                if (record.needsCreate) {
+
+                                    NativeProductivityApi.createRecord(
+
+                                            session,
+
+                                            module,
+
+                                            record
+                                    );
+
+
+                                    if (!sessionIsCurrent(session)) {
+
+                                        return Result.success();
+                                    }
+
+
+                                    if (!outbox.isCurrent(record)) {
+
+                                        skippedCount++;
+
+                                        continue;
+                                    }
+
+
+                                    if (runtimeExceeded(startedAt)) {
+
+                                        retryRequired = true;
+
+                                        moduleInterrupted = true;
+
+                                        break;
+                                    }
+                                }
+
+
+                                JSONObject serverRecord =
+                                        NativeProductivityApi.updateRecord(
+
+                                                session,
+
+                                                module,
+
+                                                record
+                                        );
+
+
+                                if (!sessionIsCurrent(session)) {
+
+                                    return Result.success();
+                                }
+
+
+                                acknowledged =
+                                        outbox.acknowledge(
+
+                                                record,
+
+                                                serverRecord
+                                        );
+                            }
+
+
+                            if (acknowledged) {
+
+                                synchronizedCount++;
+
+                                Log.i(
+                                        TAG,
+
+                                        module.name() +
+
+                                                ": Record synchronized"
+                                );
+
+                            } else {
+
+                                skippedCount++;
+
+                                Log.i(
+                                        TAG,
+
+                                        module.name() +
+
+                                                ": Newer revision preserved"
+                                );
+                            }
+
+
+                        } catch (
+                                NativeProductivityApi.HttpException
+                                        exception
+                        ) {
+
+                            int status =
+                                    exception.statusCode;
+
+
+                            if (!sessionIsCurrent(session)) {
+
+                                return Result.success();
+                            }
+
+
+                            if (status == 401) {
+
+                                Log.w(
+                                        TAG,
+
+                                        "Session rejected by server"
+                                );
+
+                                return Result.success();
+                            }
+
+
+                            if (isTemporaryFailure(status)) {
+
+                                Log.w(
+                                        TAG,
+
+                                        module.name() +
+
+                                                ": Temporary HTTP failure " +
+
+                                                status
+                                );
+
+                                retryRequired = true;
+
+                                moduleInterrupted = true;
+
+                                break;
+                            }
+
+
+                            deferredCount++;
+
+
+                            Log.w(
+                                    TAG,
+
+                                    module.name() +
+
+                                            ": Record deferred. HTTP " +
+
+                                            status
+                            );
+
+
+                        } catch (
+                                java.io.IOException exception
+                        ) {
+
+                            Log.w(
+                                    TAG,
+
+                                    module.name() +
+
+                                            ": Network failure. " +
+
+                                            exception.getClass()
+                                                    .getSimpleName()
+                            );
+
+                            retryRequired = true;
+
+                            moduleInterrupted = true;
+
+                            break;
+
+
+                        } catch (Exception exception) {
+
+                            deferredCount++;
+
+                            Log.w(
+                                    TAG,
+
+                                    module.name() +
+
+                                            ": Record deferred. " +
+
+                                            exception.getClass()
+                                                    .getSimpleName()
+                            );
+                        }
+                    }
+
+
+                    if (moduleInterrupted) {
+
+                        break;
+                    }
+
+
+                    if (records.size() < limit) {
+
+                        break;
+                    }
+                }
+
+
+                long remaining =
+                        outbox.countPendingRecords(
+                                session.ownerId
+                        );
+
+
+                totalRemaining += remaining;
+
+                totalSynchronized += synchronizedCount;
+
+                totalDeferred += deferredCount;
+
+                totalSkipped += skippedCount;
+
+
+                Log.i(
+                        TAG,
+
+                        module.name() +
+
+                                ": Batch completed. " +
+
+                                "Synced: " +
+                                synchronizedCount +
+
+                                ", Deferred: " +
+                                deferredCount +
+
+                                ", Skipped: " +
+                                skippedCount +
+
+                                ", Remaining: " +
+                                remaining
+                );
+
+
+
+                if (
+                        remaining > 0 &&
+
+                        (
+                                synchronizedCount > 0 ||
+
+                                skippedCount > 0 ||
+
+                                scannedCount >=
+                                        MAX_RECORDS_PER_MODULE
+                        )
+                ) {
+
+                    retryRequired = true;
+                }
+
+
+            } catch (Exception exception) {
+
+                Log.w(
+                        TAG,
+
+                        module.name() +
+
+                                ": Database processing failed. " +
+
+                                exception.getClass()
+                                        .getSimpleName()
+                );
+
+                retryRequired = true;
+            }
+        }
+
+
+        Log.i(
+                TAG,
+
+                "Native productivity sync completed. " +
+
+                        "Synced: " +
+                        totalSynchronized +
+
+                        ", Deferred: " +
+                        totalDeferred +
+
+                        ", Skipped: " +
+                        totalSkipped +
+
+                        ", Remaining: " +
+                        totalRemaining
+        );
+
+
+        if (!sessionIsCurrent(session)) {
+
+            return Result.success();
+        }
+
+
+        if (retryRequired) {
+
+            if (
+                    totalSynchronized == 0 &&
+
+                    getRunAttemptCount() >= 3
+            ) {
+
+                Log.w(
+                        TAG,
+
+                        "Retry limit reached. " +
+
+                                "Waiting for periodic recovery"
+                );
+
+                return Result.success();
+            }
+
+
+            Log.i(
+                    TAG,
+
+                    "Productivity synchronization retry requested"
+            );
+
+            return Result.retry();
+        }
+
+
+        return Result.success();
+    }
+}
