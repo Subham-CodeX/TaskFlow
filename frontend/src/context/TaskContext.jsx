@@ -6,9 +6,7 @@ import {
 } from "react";
 
 import TaskContext from "./taskContextBase";
-
 import { Capacitor } from "@capacitor/core";
-
 import { useAuth } from "./AuthContext";
 
 import {
@@ -34,6 +32,10 @@ import {
 import {
   scheduleTaskNotification,
 } from "../services/notificationService";
+
+import {
+  PRODUCTIVITY_CHANGE_EVENT,
+} from "../services/productivityBackgroundSync";
 
 
 const isAndroid =
@@ -109,27 +111,78 @@ function AccountTaskProvider({
     [ownerId]
   );
 
-  useEffect(() => {
-  if (!ownerId || !isAndroid) {
+  
+useEffect(() => {
+
+  if (
+    !ownerId ||
+    !isAndroid
+  ) {
     return;
   }
 
-  const refresh = () => {
-    void refreshLocalTasks().catch(() => {
-      console.warn(
-        "[TaskContext] Resume refresh postponed"
-      );
-    });
+  const refresh = (event) => {
+
+    if (
+
+      event?.type === PRODUCTIVITY_CHANGE_EVENT &&
+      event.detail?.ownerId !== ownerId
+
+    ) {
+      return;
+    }
+
+    void refreshLocalTasks()
+
+      .then(() => {
+
+        if (
+          mounted.current &&
+
+          event?.type === PRODUCTIVITY_CHANGE_EVENT
+        ) {
+
+          console.info(
+
+            "[TaskContext] Native SQLite refresh completed"
+          );
+        }
+      })
+
+      .catch(() => {
+
+        console.warn(
+
+          "[TaskContext] Local refresh postponed"
+        );
+      });
   };
 
+
   window.addEventListener(
+
     "taskflow:android-resume",
+
+    refresh
+  );
+
+  window.addEventListener(
+
+    PRODUCTIVITY_CHANGE_EVENT,
+
     refresh
   );
 
   return () => {
+
     window.removeEventListener(
       "taskflow:android-resume",
+      refresh
+    );
+
+
+    window.removeEventListener(
+      PRODUCTIVITY_CHANGE_EVENT,
       refresh
     );
   };

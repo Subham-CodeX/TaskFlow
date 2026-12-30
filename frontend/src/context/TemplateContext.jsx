@@ -33,6 +33,9 @@ import {
   assertTemplateSession,
 } from "../services/templateSync";
 
+import {
+  PRODUCTIVITY_CHANGE_EVENT,
+} from "../services/productivityBackgroundSync";
 
 export function TemplateProvider({
   children,
@@ -123,27 +126,72 @@ function AccountTemplateProvider({
     [ownerId]
   );
 
-  useEffect(() => {
+
+useEffect(() => {
+
   if (!ownerId) {
     return;
   }
 
-  const refresh = () => {
-    void refreshLocalTemplates().catch(() => {
-      console.warn(
-        "[TemplateContext] Resume refresh postponed"
-      );
-    });
+  const refresh = (event) => {
+
+    if (
+
+      event?.type === PRODUCTIVITY_CHANGE_EVENT &&
+      event.detail?.ownerId !== ownerId
+
+    ) {
+      return;
+    }
+
+    void refreshLocalTemplates()
+
+      .then(() => {
+
+        if (
+          mounted.current &&
+
+          event?.type === PRODUCTIVITY_CHANGE_EVENT
+        ) {
+
+          console.info(
+
+            "[TemplateContext] Native SQLite refresh completed"
+          );
+        }
+      })
+
+      .catch(() => {
+
+        console.warn(
+
+          "[TemplateContext] Local refresh postponed"
+        );
+      });
   };
 
   window.addEventListener(
+
     "taskflow:android-resume",
+
     refresh
   );
 
+  window.addEventListener(
+    PRODUCTIVITY_CHANGE_EVENT,
+    refresh
+  );
+
+
   return () => {
+
     window.removeEventListener(
       "taskflow:android-resume",
+      refresh
+    );
+
+    window.removeEventListener(
+      PRODUCTIVITY_CHANGE_EVENT,
       refresh
     );
   };
@@ -152,6 +200,7 @@ function AccountTemplateProvider({
   ownerId,
   refreshLocalTemplates,
 ]);
+
 
   const loadTemplates = useCallback(
     async () => {

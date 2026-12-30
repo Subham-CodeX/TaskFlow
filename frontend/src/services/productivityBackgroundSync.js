@@ -369,3 +369,73 @@ export const getProductivitySyncStatus =
     }
   };
 
+
+export const PRODUCTIVITY_CHANGE_EVENT =
+  "taskflow:productivity-data-changed";
+
+
+export const subscribeProductivityChanges =
+  async (listener) => {
+
+    if (
+      !isAndroid() ||
+      typeof listener !== "function"
+    ) {
+      return null;
+    }
+
+    return ProductivitySync.addListener(
+
+      "productivityDataChanged",
+
+      listener
+    );
+  };
+
+
+export const getProductivityChange =
+  async (ownerId) => {
+
+    const accountId =
+      normalizeOwnerId(ownerId);
+
+    if (
+      !isAndroid() ||
+      !accountId
+    ) {
+      return null;
+    }
+
+    try {
+
+      const result =
+        await ProductivitySync
+          .getProductivityChange({
+
+            ownerId: accountId,
+          });
+
+      if (
+        result?.ownerId !== accountId ||
+
+        typeof result.changeId !== "string"
+      ) {
+        return null;
+      }
+
+      return result;
+
+    } catch (error) {
+
+      console.warn(
+
+        "[ProductivitySync] Change marker unavailable:",
+
+        error?.name || "Error"
+      );
+
+      return null;
+    }
+  };
+
+

@@ -32,6 +32,10 @@ import {
   assertNoteSession,
 } from "../services/noteSync";
 
+import {
+  PRODUCTIVITY_CHANGE_EVENT,
+} from "../services/productivityBackgroundSync";
+
 const isAndroid =
   Capacitor.isNativePlatform() &&
   Capacitor.getPlatform() === "android";
@@ -135,27 +139,78 @@ function AccountNotesProvider({
     [ownerId]
   );
 
-  useEffect(() => {
-  if (!ownerId || !isAndroid) {
+  
+useEffect(() => {
+
+  if (
+    !ownerId ||
+    !isAndroid
+  ) {
     return;
   }
 
-  const refresh = () => {
-    void refreshLocalNotes().catch(() => {
-      console.warn(
-        "[NotesContext] Resume refresh postponed"
-      );
-    });
+  const refresh = (event) => {
+
+    if (
+
+      event?.type === PRODUCTIVITY_CHANGE_EVENT &&
+      event.detail?.ownerId !== ownerId
+
+    ) {
+      return;
+    }
+
+    void refreshLocalNotes()
+
+      .then(() => {
+
+        if (
+          mounted.current &&
+
+          event?.type === PRODUCTIVITY_CHANGE_EVENT
+        ) {
+
+          console.info(
+
+            "[NotesContext] Native SQLite refresh completed"
+          );
+        }
+      })
+
+      .catch(() => {
+
+        console.warn(
+
+          "[NotesContext] Local refresh postponed"
+        );
+      });
   };
 
+
   window.addEventListener(
+
     "taskflow:android-resume",
     refresh
   );
 
+
+  window.addEventListener(
+    PRODUCTIVITY_CHANGE_EVENT,
+    refresh
+  );
+
+
   return () => {
+
     window.removeEventListener(
       "taskflow:android-resume",
+      refresh
+    );
+
+
+    window.removeEventListener(
+
+      PRODUCTIVITY_CHANGE_EVENT,
       refresh
     );
   };

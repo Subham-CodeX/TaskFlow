@@ -650,11 +650,23 @@ public final class ProductivitySyncWorker
                             }
 
 
-                            if (acknowledged) {
+                            
+                                if (acknowledged) {
 
                                 synchronizedCount++;
 
+                                ProductivitySyncEvents.recordChange(
+
+                                        context,
+
+                                        session.ownerId,
+
+                                        module
+                                );
+
+
                                 Log.i(
+
                                         TAG,
 
                                         module.name() +
@@ -662,7 +674,7 @@ public final class ProductivitySyncWorker
                                                 ": Record synchronized"
                                 );
 
-                            } else {
+                                } else {
 
                                 skippedCount++;
 

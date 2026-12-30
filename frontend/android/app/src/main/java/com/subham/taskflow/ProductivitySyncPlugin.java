@@ -9,7 +9,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import android.content.Context;
 import com.getcapacitor.annotation.CapacitorPlugin;
-
+import android.content.SharedPreferences;
 
 @CapacitorPlugin(
         name = "ProductivitySync"
@@ -19,6 +19,153 @@ public class ProductivitySyncPlugin
 
     private static final String TAG =
             "ProductivityWorkManager";
+        
+     
+    private static final String EVENT_NAME =
+        "productivityDataChanged";
+
+    private SharedPreferences eventPreferences;
+
+    private SharedPreferences
+        .OnSharedPreferenceChangeListener
+        changeListener;
+
+    
+        @Override
+        public void load() {
+
+        super.load();
+
+
+        eventPreferences =
+                ProductivitySyncEvents.preferences(
+                        getContext()
+                );
+
+
+        changeListener =
+                (preferences, key) -> {
+
+                        if (key == null) {
+
+                        return;
+                        }
+
+
+                        NativeChatSession session =
+                                NativeChatSession.read(
+                                        getContext()
+                                );
+
+
+                        if (session == null) {
+
+                        return;
+                        }
+
+
+                        String expectedKey =
+                                ProductivitySyncEvents.changeKey(
+                                        session.ownerId
+                                );
+
+
+                        if (!expectedKey.equals(key)) {
+
+                        return;
+                        }
+
+
+                        String changeId =
+                                ProductivitySyncEvents.getChangeId(
+
+                                        getContext(),
+
+                                        session.ownerId
+                                );
+
+
+                        if (changeId.isEmpty()) {
+
+                        return;
+                        }
+
+
+                        if (!session.isCurrent(getContext())) {
+
+                        return;
+                        }
+
+
+                        JSObject event =
+                                new JSObject();
+
+
+                        event.put(
+
+                                "ownerId",
+
+                                session.ownerId
+                        );
+
+
+                        event.put(
+
+                                "changeId",
+
+                                changeId
+                        );
+
+
+                        notifyListeners(
+
+                                EVENT_NAME,
+
+                                event
+                        );
+
+
+                        Log.d(
+
+                                TAG,
+
+                                "Native productivity change event emitted"
+                        );
+                };
+
+
+        eventPreferences
+                .registerOnSharedPreferenceChangeListener(
+                        changeListener
+                );
+        }
+
+
+        @Override
+        protected void handleOnDestroy() {
+
+        if (
+                eventPreferences != null &&
+
+                changeListener != null
+        ) {
+
+                eventPreferences
+                        .unregisterOnSharedPreferenceChangeListener(
+                                changeListener
+                        );
+        }
+
+
+        changeListener = null;
+
+        eventPreferences = null;
+
+
+        super.handleOnDestroy();
+        }
+
+
 
     private String requireOwner(
             PluginCall call
@@ -49,6 +196,61 @@ public class ProductivitySyncPlugin
 
         return ownerId;
     }
+
+
+        @PluginMethod
+        public void getProductivityChange(
+                PluginCall call
+        ) {
+
+        try {
+
+                String ownerId =
+                        requireOwner(call);
+
+
+                String changeId =
+                        ProductivitySyncEvents.getChangeId(
+
+                                getContext(),
+
+                                ownerId
+                        );
+
+
+                JSObject result =
+                        new JSObject();
+
+
+                result.put(
+
+                        "ownerId",
+
+                        ownerId
+                );
+
+
+                result.put(
+
+                        "changeId",
+
+                        changeId
+                );
+
+
+                call.resolve(result);
+
+        } catch (Exception exception) {
+
+                call.reject(
+
+                        "Unable to retrieve productivity change",
+
+                        exception
+                );
+        }
+        }
+
 
     private void completeOperation(
 
