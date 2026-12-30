@@ -3,12 +3,9 @@ package com.subham.taskflow;
 import android.content.Context;
 import android.os.SystemClock;
 import android.util.Log;
-
 import androidx.annotation.NonNull;
-
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
-
 import org.json.JSONObject;
 
 import java.util.List;
@@ -181,10 +178,41 @@ public final class ProductivitySyncWorker
         boolean retryRequired = false;
 
 
+        ProductivityModule[] modules =
+                ProductivityModule.values();
+
+        int startIndex = Math.floorMod(
+                ProductivityRecoveryState
+                        .getNextModuleIndex(
+                                context,
+                                session.ownerId
+                        ),
+                modules.length
+        );
+
+        Log.i(
+                TAG,
+
+                "Starting module: " +
+
+                        modules[startIndex].name()
+        );
+
         for (
-                ProductivityModule module :
-                ProductivityModule.values()
+                int offset = 0;
+
+                offset < modules.length;
+
+                offset++
         ) {
+
+        int moduleIndex =
+                (startIndex + offset)
+                        % modules.length;
+
+        ProductivityModule module =
+                modules[moduleIndex];
+
 
             if (!sessionIsCurrent(session)) {
 
@@ -207,6 +235,13 @@ public final class ProductivitySyncWorker
                 return Result.retry();
             }
 
+            ProductivityRecoveryState.saveNextModuleIndex(
+
+                        context,
+                        session.ownerId,
+                        (moduleIndex + 1) % modules.length
+                );
+
 
             if (
                     !NativeProductivityOutbox.databaseExists(
@@ -228,10 +263,33 @@ public final class ProductivitySyncWorker
             int synchronizedCount = 0;
             int deferredCount = 0;
             int skippedCount = 0;
+            
             int scannedCount = 0;
-            String cursor = null;
 
-            boolean moduleInterrupted = false;
+             String cursor =
+                ProductivityRecoveryState.getCursor(
+
+                        context,
+
+                        session.ownerId,
+
+                        module
+                );
+
+              boolean moduleInterrupted = false;
+
+              boolean reachedEnd = false;
+
+                if (cursor != null) {
+
+                Log.i(
+                        TAG,
+
+                        module.name() +
+
+                                ": Resuming saved recovery cursor"
+                );
+                }
 
 
             try (
@@ -299,7 +357,7 @@ public final class ProductivitySyncWorker
 
 
                     if (records.isEmpty()) {
-
+                        reachedEnd = true;
                         break;
                     }
 
@@ -308,10 +366,6 @@ public final class ProductivitySyncWorker
                             NativeProductivityOutbox.PendingRecord
                                     record : records
                     ) {
-
-                        cursor = record.recordId;
-
-                        scannedCount++;
 
 
                         if (!sessionIsCurrent(session)) {
@@ -328,6 +382,10 @@ public final class ProductivitySyncWorker
 
                             break;
                         }
+
+                        cursor = record.recordId;
+
+                        scannedCount++;
 
 
                         if (!outbox.isCurrent(record)) {
@@ -559,17 +617,30 @@ public final class ProductivitySyncWorker
                         }
                     }
 
+                    
+                        if (cursor != null) {
 
-                    if (moduleInterrupted) {
+                        ProductivityRecoveryState.saveCursor(
+
+                                context,
+                                session.ownerId,
+                                module,
+                                cursor
+                        );
+                        }
+
+                        if (moduleInterrupted) {
 
                         break;
-                    }
+                        }
 
+                        if (records.size() < limit) {
 
-                    if (records.size() < limit) {
+                        reachedEnd = true;
 
                         break;
-                    }
+                        }
+
                 }
 
 
@@ -577,6 +648,53 @@ public final class ProductivitySyncWorker
                         outbox.countPendingRecords(
                                 session.ownerId
                         );
+
+
+                        if (
+                                remaining == 0 ||
+
+                                reachedEnd
+                        ) {
+
+                        ProductivityRecoveryState.clearCursor(
+
+                                context,
+
+                                session.ownerId,
+
+                                module
+                        );
+
+                        Log.i(
+                                TAG,
+
+                                module.name() +
+
+                                        ": Recovery cursor reset"
+                        );
+
+                        } else if (cursor != null) {
+
+                        ProductivityRecoveryState.saveCursor(
+
+                                context,
+
+                                session.ownerId,
+
+                                module,
+
+                                cursor
+                        );
+
+                        Log.i(
+                                TAG,
+
+                                module.name() +
+
+                                        ": Recovery cursor preserved"
+                        );
+                        }
+
 
 
                 totalRemaining += remaining;
@@ -682,6 +800,8 @@ public final class ProductivitySyncWorker
                         TAG,
 
                         "Retry limit reached. " +
+
+                                "Pending records retained. " +
 
                                 "Waiting for periodic recovery"
                 );

@@ -138,12 +138,70 @@ public final class ProductivitySyncScheduler {
 
                         WORK_PREFIX + ownerId,
 
-                        ExistingWorkPolicy.KEEP,
+                        ExistingWorkPolicy.APPEND_OR_REPLACE,
 
                         request
                 );
     }
 
+
+        public static Operation scheduleRecovery(
+
+                Context context,
+
+                String ownerId
+        ) {
+
+        validateOwner(ownerId);
+
+        OneTimeWorkRequest request =
+                new OneTimeWorkRequest.Builder(
+
+                        ProductivitySyncWorker.class
+                )
+
+                        .setInputData(
+                                accountData(ownerId)
+                        )
+
+                        .setConstraints(
+                                networkConstraints()
+                        )
+
+                        .setBackoffCriteria(
+
+                                BackoffPolicy.EXPONENTIAL,
+
+                                30,
+
+                                TimeUnit.SECONDS
+                        )
+
+                        .addTag(GLOBAL_TAG)
+
+                        .addTag(
+
+                                ACCOUNT_TAG_PREFIX +
+                                        ownerId
+                        )
+
+                        .build();
+
+        return WorkManager
+
+                .getInstance(
+                        context.getApplicationContext()
+                )
+
+                .enqueueUniqueWork(
+
+                        WORK_PREFIX + ownerId,
+
+                        ExistingWorkPolicy.KEEP,
+
+                        request
+                );
+        }
 
     public static Operation schedulePeriodicRecovery(
 

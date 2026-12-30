@@ -7,7 +7,6 @@ import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import java.util.concurrent.TimeUnit;
 
-
 public final class ProductivityRecoveryWorker
         extends Worker {
 
@@ -167,7 +166,7 @@ public final class ProductivityRecoveryWorker
 
             try {
 
-                ProductivitySyncScheduler.schedule(
+                ProductivitySyncScheduler.scheduleRecovery(
 
                                 context,
 

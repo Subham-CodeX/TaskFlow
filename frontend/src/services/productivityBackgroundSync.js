@@ -20,7 +20,7 @@ const normalizeOwnerId = (ownerId) => {
 
 let schedulingQueue = Promise.resolve();
 let foregroundQueue = Promise.resolve();
-
+const pendingScheduleRequests = new Map();
 
 const queueScheduling = (operation) => {
   const result =
@@ -68,19 +68,84 @@ export const scheduleProductivitySync = (
   const accountId =
     normalizeOwnerId(ownerId);
 
-  if (!accountId) {
+  if (
+    !isAndroid() ||
+    !accountId
+  ) {
     return Promise.resolve(false);
   }
 
-  return runSchedulingOperation(
-    () =>
-      ProductivitySync.scheduleSync({
-        ownerId: accountId,
-      }),
+  const existingRequest =
+    pendingScheduleRequests.get(
+      accountId
+    );
 
-    "Background work scheduled"
+  if (existingRequest) {
+
+    existingRequest.requestedAgain = true;
+
+    return existingRequest.promise;
+  }
+
+  const request = {
+    requestedAgain: false,
+    promise: null,
+  };
+
+  request.promise = (async () => {
+
+    let success = true;
+
+    do {
+
+      request.requestedAgain = false;
+
+      const scheduled =
+        await runSchedulingOperation(
+
+          () =>
+            ProductivitySync.scheduleSync({
+              ownerId: accountId,
+            }),
+
+          "Background work scheduled"
+        );
+
+      success =
+        success && scheduled;
+
+      if (!scheduled) {
+        break;
+      }
+
+    } while (
+      request.requestedAgain
+    );
+
+    return success;
+
+  })().finally(() => {
+
+    if (
+      pendingScheduleRequests.get(
+        accountId
+      ) === request
+    ) {
+
+      pendingScheduleRequests.delete(
+        accountId
+      );
+    }
+  });
+
+  pendingScheduleRequests.set(
+    accountId,
+    request
   );
+
+  return request.promise;
 };
+
 
 export const schedulePeriodicProductivitySync = (
   ownerId
@@ -112,7 +177,18 @@ export const cancelProductivitySync = (
     return Promise.resolve(false);
   }
 
+  const pendingRequest =
+    pendingScheduleRequests.get(
+      accountId
+    );
+
+  if (pendingRequest) {
+
+    pendingRequest.requestedAgain = false;
+  }
+
   return runSchedulingOperation(
+
     () =>
       ProductivitySync.cancelSync({
         ownerId: accountId,
@@ -123,12 +199,25 @@ export const cancelProductivitySync = (
 };
 
 export const cancelAllProductivitySync =
-  () =>
-    runSchedulingOperation(
-      () => ProductivitySync.cancelAllSync(),
+  () => {
+
+    for (
+      const request of
+      pendingScheduleRequests.values()
+    ) {
+
+      request.requestedAgain = false;
+    }
+
+    return runSchedulingOperation(
+
+      () =>
+        ProductivitySync.cancelAllSync(),
 
       "All productivity work cancelled"
     );
+  };
+
 
 const delay = (milliseconds) =>
   new Promise((resolve) => {
