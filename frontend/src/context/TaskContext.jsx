@@ -111,6 +111,25 @@ function AccountTaskProvider({
     [ownerId]
   );
 
+
+  const refreshAfterMutation = useCallback(
+    async () => {
+      try {
+        await refreshLocalTasks();
+
+        return true;
+
+      } catch (error) {
+        console.warn(
+          "[TaskContext] Post-mutation refresh postponed",
+          error?.name || "Error"
+        );
+
+        return false;
+      }
+    },
+    [refreshLocalTasks]
+  );
   
 useEffect(() => {
 
@@ -300,8 +319,63 @@ useEffect(() => {
     [ownerId, refreshLocalTasks]
   );
 
+  useEffect(() => {
+    if (
+      !isAndroid ||
+      !ownerId ||
+      !initialized ||
+      !isActive
+    ) {
+      return;
+    }
 
-  
+    let cancelled = false;
+    let refreshing = false;
+
+    const recoverLocalTasks = async () => {
+      if (
+        cancelled ||
+        refreshing ||
+        !mounted.current
+      ) {
+        return;
+      }
+
+      refreshing = true;
+
+      try {
+        await refreshLocalTasks();
+
+      } catch (error) {
+        console.warn(
+          "[TaskContext] Local recovery postponed",
+          error?.name || "Error"
+        );
+
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const retryTimer = setInterval(
+      recoverLocalTasks,
+      10000
+    );
+
+    return () => {
+      cancelled = true;
+
+      clearInterval(retryTimer);
+    };
+
+  }, [
+    ownerId,
+    initialized,
+    isActive,
+    refreshLocalTasks,
+  ]);
+
+
   useEffect(() => {
     mounted.current = true;
 
@@ -371,7 +445,7 @@ useEffect(() => {
     syncTasks,
   ]);
 
-
+  
   const addTask = async (taskData) => {
     const token = getAuthToken();
 
@@ -395,19 +469,37 @@ useEffect(() => {
     assertTaskSession(ownerId, token);
 
     if (isAndroid) {
-      await refreshLocalTasks();
+      // Reflect the successful SQLite write
+      // immediately in the UI.
+
+      if (mounted.current) {
+        setTasks((previous) => [
+          {
+            ...task,
+            syncStatus: "pending",
+          },
+
+          ...previous.filter(
+            (item) => item._id !== task._id
+          ),
+        ]);
+      }
+
+      // A refresh failure must not turn
+      // a successful creation into an error.
+
+      await refreshAfterMutation();
 
       void syncTasks();
 
     } else {
-      setTasks((previous) => [
-        task,
-        ...previous,
-      ]);
+      if (mounted.current) {
+        setTasks((previous) => [
+          task,
+          ...previous,
+        ]);
+      }
     }
-
-    // Notification failures must not undo
-    // a successfully saved task.
 
     void scheduleTaskNotification(task)
       .catch(() => {
@@ -418,7 +510,6 @@ useEffect(() => {
 
     return task;
   };
-
 
   const editTask = async (
     id,
@@ -447,23 +538,39 @@ useEffect(() => {
     assertTaskSession(ownerId, token);
 
     if (isAndroid) {
-      await refreshLocalTasks();
+      if (mounted.current) {
+        setTasks((previous) =>
+          previous.map((task) =>
+            task._id === id
+
+              ? {
+                  ...updated,
+                  syncStatus: "pending",
+                }
+
+              : task
+          )
+        );
+      }
+
+      await refreshAfterMutation();
 
       void syncTasks();
 
     } else {
-      setTasks((previous) =>
-        previous.map((task) =>
-          task._id === id
-            ? updated
-            : task
-        )
-      );
+      if (mounted.current) {
+        setTasks((previous) =>
+          previous.map((task) =>
+            task._id === id
+              ? updated
+              : task
+          )
+        );
+      }
     }
 
     return updated;
   };
-
 
   const removeTask = async (id) => {
     const token = getAuthToken();
@@ -478,7 +585,15 @@ useEffect(() => {
 
       assertTaskSession(ownerId, token);
 
-      await refreshLocalTasks();
+      if (mounted.current) {
+        setTasks((previous) =>
+          previous.filter(
+            (task) => task._id !== id
+          )
+        );
+      }
+
+      await refreshAfterMutation();
 
       void syncTasks();
 
@@ -490,14 +605,17 @@ useEffect(() => {
         `/tasks/${id}`
       );
 
-      setTasks((previous) =>
-        previous.filter(
-          (task) => task._id !== id
-        )
-      );
+      assertTaskSession(ownerId, token);
+
+      if (mounted.current) {
+        setTasks((previous) =>
+          previous.filter(
+            (task) => task._id !== id
+          )
+        );
+      }
     }
   };
-
 
   const toggleComplete = async (id) => {
     const task = tasks.find(

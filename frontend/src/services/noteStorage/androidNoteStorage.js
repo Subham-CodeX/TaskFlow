@@ -1,56 +1,17 @@
 import {
-  CapacitorSQLite,
-  SQLiteConnection,
-} from "@capacitor-community/sqlite";
-
-import { Capacitor } from "@capacitor/core";
+  getSQLiteDatabase,
+} from "../sqlite/sqliteConnectionManager";
 
 import {
   scheduleProductivitySync,
 } from "../productivityBackgroundSync";
 
-const sqlite = new SQLiteConnection(
-  CapacitorSQLite
-);
 
 const DB_NAME = "taskflow_notes";
 
-let initialization = null;
 let storageQueue = Promise.resolve();
 
-
-const openDatabase = async () => {
-  if (
-    Capacitor.getPlatform() !== "android" ||
-    !Capacitor.isNativePlatform()
-  ) {
-    throw new Error("Android SQLite required");
-  }
-
-  const connected = await sqlite.isConnection(
-    DB_NAME,
-    false
-  );
-
-  const db = connected.result
-    ? await sqlite.retrieveConnection(
-        DB_NAME,
-        false
-      )
-    : await sqlite.createConnection(
-        DB_NAME,
-        false,
-        "no-encryption",
-        1,
-        false
-      );
-
-  const opened = await db.isDBOpen();
-
-  if (!opened.result) {
-    await db.open();
-  }
-
+const initializeSchema = async (db) => {
   await db.execute(`
     CREATE TABLE IF NOT EXISTS notes (
       owner_id TEXT NOT NULL,
@@ -70,24 +31,17 @@ const openDatabase = async () => {
     ON notes(owner_id, dirty);
   `);
 
-  console.info("[NoteSQLite] Database ready");
-
-  return db;
+  console.info(
+    "[NoteSQLite] Database ready"
+  );
 };
 
-const getDatabase = () => {
-  if (!initialization) {
-    initialization = openDatabase().catch(
-      (error) => {
-        initialization = null;
-        throw error;
-      }
-    );
-  }
-
-  return initialization;
-};
-
+const getDatabase = () =>
+  getSQLiteDatabase({
+    databaseName: DB_NAME,
+    version: 1,
+    initializeSchema,
+  });
 
 const withDatabase = (operation) => {
   const result = storageQueue.then(

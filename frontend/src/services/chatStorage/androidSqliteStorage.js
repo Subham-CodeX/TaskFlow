@@ -1,206 +1,156 @@
 import {
-  CapacitorSQLite,
-  SQLiteConnection,
-} from "@capacitor-community/sqlite";
+  getSQLiteDatabase,
+} from "../sqlite/sqliteConnectionManager";
 
-import { Capacitor } from "@capacitor/core";
+// const crypto = globalThis.crypto;
 
-const crypto =
-  globalThis.crypto;
-
-const sqlite =
-  new SQLiteConnection(
-    CapacitorSQLite
-  );
-
-const DB_NAME =
-  "taskflow_chat";
+const DB_NAME = "taskflow_chat";
 
 const DB_VERSION = 1;
 
-let db = null;
-let initialization = null;
+const initializeSchema = async (db) => {
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS messages (
+      local_key TEXT PRIMARY KEY NOT NULL,
 
-const openDatabase =
-  async () => {
-    if (
-      Capacitor.getPlatform() !==
-      "android"
-    ) {
-      throw new Error(
-        "Android SQLite storage can only be used on Android"
-      );
-    }
+      owner_id TEXT NOT NULL,
 
-    if (db) {
-      return db;
-    }
+      message_id TEXT,
 
-    const consistency =
-      await sqlite
-        .checkConnectionsConsistency();
+      client_message_id TEXT NOT NULL,
 
-    const connected =
-      await sqlite.isConnection(
-        DB_NAME,
-        false
-      );
+      sender_id TEXT NOT NULL,
 
-    if (
-      consistency.result &&
-      connected.result
-    ) {
-      db =
-        await sqlite.retrieveConnection(
-          DB_NAME,
-          false
-        );
-    } else {
-      db =
-        await sqlite.createConnection(
-          DB_NAME,
-          false,
-          "no-encryption",
-          DB_VERSION,
-          false
-        );
-    }
+      receiver_id TEXT NOT NULL,
 
-    await db.open();
+      text TEXT NOT NULL,
 
+      reply_to TEXT,
+
+      status TEXT NOT NULL DEFAULT 'pending',
+
+      created_at TEXT NOT NULL,
+
+      delivered_at TEXT,
+
+      read_at TEXT,
+
+      conversation_key TEXT NOT NULL,
+
+      UNIQUE(owner_id, client_message_id)
+    );
+  `);
+
+
+  const messageColumns =
+    await db.query(
+      "PRAGMA table_info(messages);"
+    );
+
+  const hasReplyColumn =
+    (messageColumns.values || []).some(
+      (column) =>
+        column.name === "reply_to"
+    );
+
+  if (!hasReplyColumn) {
     await db.execute(`
-      CREATE TABLE IF NOT EXISTS messages (
-        local_key TEXT PRIMARY KEY NOT NULL,
-
-        owner_id TEXT NOT NULL,
-
-        message_id TEXT,
-
-        client_message_id TEXT NOT NULL,
-
-        sender_id TEXT NOT NULL,
-
-        receiver_id TEXT NOT NULL,
-
-        text TEXT NOT NULL,
-
-        reply_to TEXT,
-
-        status TEXT NOT NULL DEFAULT 'pending',
-
-        created_at TEXT NOT NULL,
-
-        delivered_at TEXT,
-
-        read_at TEXT,
-
-        conversation_key TEXT NOT NULL,
-
-        UNIQUE(owner_id, client_message_id)
-      );
+      ALTER TABLE messages
+      ADD COLUMN reply_to TEXT;
     `);
 
+    console.info(
+      "[SQLite] Reply migration completed"
+    );
+  }
 
-const messageColumns =
-  await db.query(
-    "PRAGMA table_info(messages);"
-  );
 
-const hasReplyColumn =
-  (messageColumns.values || []).some(
-    (column) =>
-      column.name === "reply_to"
-  );
-
-if (!hasReplyColumn) {
   await db.execute(`
-    ALTER TABLE messages
-    ADD COLUMN reply_to TEXT;
+    CREATE INDEX IF NOT EXISTS
+      idx_messages_conversation
+    ON messages(
+      owner_id,
+      conversation_key,
+      created_at
+    );
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS
+      idx_messages_page
+    ON messages(
+      owner_id,
+      conversation_key,
+      created_at,
+      local_key
+    );
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS
+      idx_messages_pending
+    ON messages(
+      owner_id,
+      status,
+      sender_id
+    );
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS
+      idx_messages_message_id
+    ON messages(
+      owner_id,
+      message_id
+    );
+  `);
+
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS sync_metadata (
+      sync_key TEXT PRIMARY KEY NOT NULL,
+
+      sync_value TEXT
+    );
+  `);
+
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS connected_users (
+      owner_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      connection_id TEXT,
+      name TEXT NOT NULL,
+      profile_image TEXT,
+      local_profile_image TEXT,
+      role TEXT,
+      bio TEXT,
+      cached_at TEXT NOT NULL,
+
+      PRIMARY KEY (owner_id, user_id)
+    );
+  `);
+
+  await db.execute(`
+    CREATE INDEX IF NOT EXISTS
+      idx_connected_users_owner
+    ON connected_users(
+      owner_id,
+      name
+    );
   `);
 
   console.info(
-    "[SQLite] Reply migration completed"
+    "[ChatSQLite] Database ready"
   );
-}
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS
-      idx_messages_conversation
-      ON messages(
-        owner_id,
-        conversation_key,
-        created_at
-      );
-    `);
-
-    await db.execute(`CREATE INDEX IF NOT EXISTS idx_messages_page ON messages(owner_id, conversation_key, created_at, local_key);`);
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS
-      idx_messages_pending
-      ON messages(
-        owner_id,
-        status,
-        sender_id
-      );
-    `);
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS
-      idx_messages_message_id
-      ON messages(
-        owner_id,
-        message_id
-      );
-    `);
-
-    await db.execute(`
-      CREATE TABLE IF NOT EXISTS sync_metadata (
-        sync_key TEXT PRIMARY KEY NOT NULL,
-
-        sync_value TEXT
-      );
-    `);
-
-
-    await db.execute(`
-      CREATE TABLE IF NOT EXISTS connected_users (
-        owner_id TEXT NOT NULL,
-        user_id TEXT NOT NULL,
-        connection_id TEXT,
-        name TEXT NOT NULL,
-        profile_image TEXT,
-        local_profile_image TEXT,
-        role TEXT,
-        bio TEXT,
-        cached_at TEXT NOT NULL,
-
-        PRIMARY KEY (owner_id, user_id)
-      );
-    `);
-
-    await db.execute(`
-      CREATE INDEX IF NOT EXISTS
-      idx_connected_users_owner
-      ON connected_users(owner_id, name);
-    `);
-
-
-    return db;
-  };
-
-
-const initializeDatabase = () => {
-  if (!initialization) {
-    initialization = openDatabase().catch(error => {
-      db = null;
-      initialization = null;
-      throw error;
-    });
-  }
-  return initialization;
 };
 
+const initializeDatabase = () =>
+  getSQLiteDatabase({
+    databaseName: DB_NAME,
+    version: DB_VERSION,
+    initializeSchema,
+  });
 
 const createConversationKey =
   (
@@ -747,7 +697,7 @@ const parseReplyTo = (value) => {
       ? parsed
       : null;
 
-  } catch (error) {
+  } catch  {
     console.warn(
       "[SQLite] Invalid reply metadata"
     );
