@@ -108,7 +108,7 @@ export const scheduleProductivitySync = (
               ownerId: accountId,
             }),
 
-          "Background work scheduled"
+          "Coalesced background scheduling accepted"
         );
 
       success =

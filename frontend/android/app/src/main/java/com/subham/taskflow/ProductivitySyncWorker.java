@@ -70,6 +70,87 @@ public final class ProductivitySyncWorker
     }
 
 
+        private String getSyncLane() {
+
+        String lane =
+                getInputData().getString(
+
+                        ProductivitySyncScheduler.LANE_KEY
+                );
+
+
+        if (
+                ProductivitySyncScheduler.FOLLOW_UP_LANE
+                        .equals(lane)
+        ) {
+
+                return ProductivitySyncScheduler.FOLLOW_UP_LANE;
+        }
+
+
+        return ProductivitySyncScheduler.PRIMARY_LANE;
+        }
+
+
+        private long countAllPendingRecords(
+
+                NativeChatSession session
+        ) throws Exception {
+
+        Context context =
+                getApplicationContext();
+
+
+        long totalPending = 0;
+
+
+        for (
+                ProductivityModule module :
+                ProductivityModule.values()
+        ) {
+
+                if (!sessionIsCurrent(session)) {
+
+                return -1;
+                }
+
+
+                if (
+                        !NativeProductivityOutbox.databaseExists(
+
+                                context,
+
+                                module
+                        )
+                ) {
+
+                continue;
+                }
+
+
+                try (
+                        NativeProductivityOutbox outbox =
+                                new NativeProductivityOutbox(
+
+                                        context,
+
+                                        module
+                                )
+                ) {
+
+                totalPending +=
+                        outbox.countPendingRecords(
+
+                                session.ownerId
+                        );
+                }
+        }
+
+
+        return totalPending;
+        }
+
+
         @NonNull
         @Override
         public Result doWork() {
@@ -156,16 +237,94 @@ public final class ProductivitySyncWorker
             return Result.success();
         }
 
+        
+        String syncLane =
+                getSyncLane();
+
 
         Log.i(
+
                 TAG,
-                "Native productivity sync started"
+
+                "Native productivity sync started. Lane: " +
+
+                        syncLane +
+
+                        ", Attempt: " +
+
+                        (getRunAttemptCount() + 1)
         );
 
+
         Log.i(
+
                 TAG,
+
                 "Scheduled account validated"
         );
+
+
+        try {
+
+        long pending =
+                countAllPendingRecords(session);
+
+
+        if (
+                pending < 0 ||
+
+                !sessionIsCurrent(session)
+        ) {
+
+                return Result.success();
+        }
+
+
+        if (pending == 0) {
+
+                Log.i(
+
+                        TAG,
+
+                        "No pending records. Lane: " +
+
+                                syncLane +
+
+                                ". Worker finished"
+                );
+
+
+                return Result.success();
+        }
+
+
+        Log.i(
+
+                TAG,
+
+                "Pending records detected: " +
+
+                        pending +
+
+                        ". Lane: " +
+
+                        syncLane
+        );
+
+        } catch (Exception exception) {
+
+        Log.w(
+
+                TAG,
+
+                "Pending record inspection failed. " +
+
+                        exception.getClass()
+                                .getSimpleName()
+        );
+
+        return Result.retry();
+        }
 
 
         long startedAt =
@@ -786,6 +945,67 @@ public final class ProductivitySyncWorker
 
             return Result.success();
         }
+
+        try {
+
+    long finalPending =
+            countAllPendingRecords(session);
+
+
+    if (
+            finalPending < 0 ||
+
+            !sessionIsCurrent(session)
+    ) {
+
+        return Result.success();
+    }
+
+
+    Log.i(
+
+            TAG,
+
+            "Final pending records: " +
+
+                    finalPending +
+
+                    ". Lane: " +
+
+                    syncLane
+    );
+
+
+    if (finalPending > totalRemaining) {
+
+        retryRequired = true;
+
+
+        Log.i(
+
+                TAG,
+
+                "Additional pending records detected. " +
+
+                        "Synchronization retry required"
+        );
+    }
+
+} catch (Exception exception) {
+
+    retryRequired = true;
+
+
+    Log.w(
+
+            TAG,
+
+            "Final pending check failed. " +
+
+                    exception.getClass()
+                            .getSimpleName()
+    );
+}
 
 
         if (retryRequired) {

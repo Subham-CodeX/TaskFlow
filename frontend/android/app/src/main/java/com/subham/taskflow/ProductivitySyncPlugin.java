@@ -7,7 +7,7 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
-
+import android.content.Context;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 
@@ -94,38 +94,139 @@ public class ProductivitySyncPlugin
         );
     }
 
-    @PluginMethod
-    public void scheduleSync(
-            PluginCall call
-    ) {
+
+private void scheduleCoalescedWork(
+
+        PluginCall call,
+
+        String ownerId
+) {
+
+    Context context =
+            getContext().getApplicationContext();
+
+
+    Operation primaryOperation =
+            ProductivitySyncScheduler.schedule(
+
+                    context,
+
+                    ownerId
+            );
+
+
+    Operation followUpOperation =
+            ProductivitySyncScheduler.scheduleFollowUp(
+
+                    context,
+
+                    ownerId
+            );
+
+
+    primaryOperation.getResult().addListener(
+
+            () -> {
+
+                try {
+
+                    primaryOperation.getResult().get();
+
+
+                    followUpOperation
+                            .getResult()
+                            .addListener(
+
+                                    () -> {
+
+                                        try {
+
+                                            followUpOperation
+                                                    .getResult()
+                                                    .get();
+
+
+                                            Log.i(
+
+                                                    TAG,
+
+                                                    "Primary and follow-up scheduling accepted"
+                                            );
+
+
+                                            JSObject result =
+                                                    new JSObject();
+
+                                            result.put(
+                                                    "success",
+                                                    true
+                                            );
+
+                                            call.resolve(result);
+
+                                        } catch (Exception exception) {
+
+                                            call.reject(
+
+                                                    "Follow-up scheduling failed",
+
+                                                    exception
+                                            );
+                                        }
+                                    },
+
+                                    ContextCompat.getMainExecutor(
+                                            context
+                                    )
+                            );
+
+                } catch (Exception exception) {
+
+                    call.reject(
+
+                            "Primary scheduling failed",
+
+                            exception
+                    );
+                }
+            },
+
+            ContextCompat.getMainExecutor(
+                    context
+            )
+    );
+}
+
+  
+        @PluginMethod
+        public void scheduleSync(
+                PluginCall call
+        ) {
 
         try {
 
-            String ownerId =
-                    requireOwner(call);
+                String ownerId =
+                        requireOwner(call);
 
-            completeOperation(
 
-                    call,
+                scheduleCoalescedWork(
 
-                    ProductivitySyncScheduler.schedule(
+                        call,
 
-                            getContext(),
-
-                            ownerId
-                    ),
-
-                    "Productivity sync scheduled"
-            );
+                        ownerId
+                );
 
         } catch (Exception exception) {
 
-            call.reject(
-                    "Unable to schedule productivity sync",
-                    exception
-            );
+                call.reject(
+
+                        "Unable to schedule productivity sync",
+
+                        exception
+                );
         }
-    }
+        }
+
 
     @PluginMethod
     public void schedulePeriodicSync(

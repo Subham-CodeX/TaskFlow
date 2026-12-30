@@ -21,25 +21,38 @@ public final class ProductivitySyncScheduler {
     public static final String OWNER_KEY =
             "ownerId";
 
+    public static final String LANE_KEY =
+            "syncLane";
+
+    public static final String PRIMARY_LANE =
+            "PRIMARY";
+
+    public static final String FOLLOW_UP_LANE =
+            "FOLLOW_UP";
+
 
     private static final String WORK_PREFIX =
             "taskflow_productivity_sync_";
 
+    private static final String FOLLOW_UP_PREFIX =
+            "taskflow_productivity_follow_up_";
 
     private static final String PERIODIC_PREFIX =
             "taskflow_productivity_recovery_";
 
-
     private static final String GLOBAL_TAG =
             "taskflow_productivity_background";
-
 
     private static final String ACCOUNT_TAG_PREFIX =
             "taskflow_productivity_account_";
 
+    private static final long FOLLOW_UP_DELAY_SECONDS =
+            10;
+
 
     private ProductivitySyncScheduler() {
     }
+
 
     private static void validateOwner(
             String ownerId
@@ -60,6 +73,16 @@ public final class ProductivitySyncScheduler {
     }
 
 
+    private static WorkManager workManager(
+            Context context
+    ) {
+
+        return WorkManager.getInstance(
+                context.getApplicationContext()
+        );
+    }
+
+
     private static Constraints networkConstraints() {
 
         return new Constraints.Builder()
@@ -71,6 +94,7 @@ public final class ProductivitySyncScheduler {
                 .build();
     }
 
+
     private static Data accountData(
             String ownerId
     ) {
@@ -80,6 +104,79 @@ public final class ProductivitySyncScheduler {
                 .putString(
                         OWNER_KEY,
                         ownerId
+                )
+
+                .build();
+    }
+
+
+    private static Data workerData(
+
+            String ownerId,
+
+            String lane
+    ) {
+
+        return new Data.Builder()
+
+                .putString(
+                        OWNER_KEY,
+                        ownerId
+                )
+
+                .putString(
+                        LANE_KEY,
+                        lane
+                )
+
+                .build();
+    }
+
+
+    private static OneTimeWorkRequest createRequest(
+
+            String ownerId,
+
+            String lane,
+
+            long delaySeconds
+    ) {
+
+        return new OneTimeWorkRequest.Builder(
+
+                ProductivitySyncWorker.class
+        )
+
+                .setInputData(
+                        workerData(
+                                ownerId,
+                                lane
+                        )
+                )
+
+                .setConstraints(
+                        networkConstraints()
+                )
+
+                .setInitialDelay(
+                        delaySeconds,
+                        TimeUnit.SECONDS
+                )
+
+                .setBackoffCriteria(
+
+                        BackoffPolicy.EXPONENTIAL,
+
+                        30,
+
+                        TimeUnit.SECONDS
+                )
+
+                .addTag(GLOBAL_TAG)
+
+                .addTag(
+                        ACCOUNT_TAG_PREFIX +
+                                ownerId
                 )
 
                 .build();
@@ -97,101 +194,17 @@ public final class ProductivitySyncScheduler {
 
 
         OneTimeWorkRequest request =
-                new OneTimeWorkRequest.Builder(
-                        ProductivitySyncWorker.class
-                )
+                createRequest(
 
-                        .setInputData(
-                                accountData(ownerId)
-                        )
+                        ownerId,
 
-                        .setConstraints(
-                                networkConstraints()
-                        )
+                        PRIMARY_LANE,
 
-                        .setBackoffCriteria(
-
-                                BackoffPolicy.EXPONENTIAL,
-
-                                30,
-
-                                TimeUnit.SECONDS
-                        )
-
-                        .addTag(GLOBAL_TAG)
-
-                        .addTag(
-                                ACCOUNT_TAG_PREFIX +
-                                        ownerId
-                        )
-
-                        .build();
-
-
-        return WorkManager
-
-                .getInstance(
-                        context.getApplicationContext()
-                )
-
-                .enqueueUniqueWork(
-
-                        WORK_PREFIX + ownerId,
-
-                        ExistingWorkPolicy.APPEND_OR_REPLACE,
-
-                        request
+                        0
                 );
-    }
 
 
-        public static Operation scheduleRecovery(
-
-                Context context,
-
-                String ownerId
-        ) {
-
-        validateOwner(ownerId);
-
-        OneTimeWorkRequest request =
-                new OneTimeWorkRequest.Builder(
-
-                        ProductivitySyncWorker.class
-                )
-
-                        .setInputData(
-                                accountData(ownerId)
-                        )
-
-                        .setConstraints(
-                                networkConstraints()
-                        )
-
-                        .setBackoffCriteria(
-
-                                BackoffPolicy.EXPONENTIAL,
-
-                                30,
-
-                                TimeUnit.SECONDS
-                        )
-
-                        .addTag(GLOBAL_TAG)
-
-                        .addTag(
-
-                                ACCOUNT_TAG_PREFIX +
-                                        ownerId
-                        )
-
-                        .build();
-
-        return WorkManager
-
-                .getInstance(
-                        context.getApplicationContext()
-                )
+        return workManager(context)
 
                 .enqueueUniqueWork(
 
@@ -201,7 +214,53 @@ public final class ProductivitySyncScheduler {
 
                         request
                 );
-        }
+    }
+
+    public static Operation scheduleFollowUp(
+
+            Context context,
+
+            String ownerId
+    ) {
+
+        validateOwner(ownerId);
+
+
+        OneTimeWorkRequest request =
+                createRequest(
+
+                        ownerId,
+
+                        FOLLOW_UP_LANE,
+
+                        FOLLOW_UP_DELAY_SECONDS
+                );
+
+
+        return workManager(context)
+
+                .enqueueUniqueWork(
+
+                        FOLLOW_UP_PREFIX + ownerId,
+
+                        ExistingWorkPolicy.KEEP,
+
+                        request
+                );
+    }
+
+    public static Operation scheduleRecovery(
+
+            Context context,
+
+            String ownerId
+    ) {
+
+        return schedule(
+                context,
+                ownerId
+        );
+    }
 
     public static Operation schedulePeriodicRecovery(
 
@@ -250,6 +309,7 @@ public final class ProductivitySyncScheduler {
                         .addTag(GLOBAL_TAG)
 
                         .addTag(
+
                                 ACCOUNT_TAG_PREFIX +
                                         ownerId
                         )
@@ -257,11 +317,7 @@ public final class ProductivitySyncScheduler {
                         .build();
 
 
-        return WorkManager
-
-                .getInstance(
-                        context.getApplicationContext()
-                )
+        return workManager(context)
 
                 .enqueueUniquePeriodicWork(
 
@@ -273,7 +329,6 @@ public final class ProductivitySyncScheduler {
                 );
     }
 
-
     public static Operation cancelAccount(
 
             Context context,
@@ -284,11 +339,7 @@ public final class ProductivitySyncScheduler {
         validateOwner(ownerId);
 
 
-        return WorkManager
-
-                .getInstance(
-                        context.getApplicationContext()
-                )
+        return workManager(context)
 
                 .cancelAllWorkByTag(
 
@@ -297,16 +348,11 @@ public final class ProductivitySyncScheduler {
                 );
     }
 
-
     public static Operation cancelAll(
             Context context
     ) {
 
-        return WorkManager
-
-                .getInstance(
-                        context.getApplicationContext()
-                )
+        return workManager(context)
 
                 .cancelAllWorkByTag(
                         GLOBAL_TAG
