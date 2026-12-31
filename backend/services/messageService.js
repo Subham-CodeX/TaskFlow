@@ -57,6 +57,17 @@ const formatMessage = (message) => {
   if (!message) {
     return null;
   }
+  
+  const deletedForEveryone =
+    message.deletedForEveryone === true;
+
+  const deletedFor = (
+    message.deletedFor || []
+  ).map((userId) => String(userId));
+
+  const visibleText = deletedForEveryone
+    ? ""
+    : message.text;
 
   return {
     id: message._id?.toString(),
@@ -88,11 +99,18 @@ const formatMessage = (message) => {
     receiver_id:
       message.receiverId?.toString(),
 
-    text: message.text,
+    text: visibleText,
 
-    message: message.text,
+    message: visibleText,
 
-    replyTo: message.replyTo
+    deletedFor,
+
+    deletedForEveryone,
+
+    deletedAt:
+      message.deletedAt || null,
+
+    replyTo: !deletedForEveryone && message.replyTo
       ? {
           messageId:
             message.replyTo.messageId,
@@ -205,6 +223,12 @@ const resolveReplyReference = async ({
   if (!originalMessage) {
     throw new Error(
       "Original reply message is unavailable"
+    );
+  }
+
+  if (originalMessage.deletedForEveryone === true) {
+    throw new Error(
+      "Cannot reply to a deleted message"
     );
   }
 
@@ -908,6 +932,159 @@ const getSequenceChanges = async ({
   };
 };
 
+const deleteMessages = async ({
+  userId,
+  otherUserId,
+  clientMessageIds,
+  mode,
+}) => {
+
+  if (
+    !isValidObjectId(userId) ||
+    !isValidObjectId(otherUserId) ||
+    String(userId) === String(otherUserId)
+  ) {
+    throw new Error(
+      "Invalid conversation"
+    );
+  }
+
+  if (
+    mode !== "me" &&
+    mode !== "everyone"
+  ) {
+    throw new Error(
+      "Invalid deletion mode"
+    );
+  }
+
+  if (
+    !Array.isArray(clientMessageIds) ||
+    clientMessageIds.length === 0 ||
+    clientMessageIds.length > 100
+  ) {
+    throw new Error(
+      "Invalid message selection"
+    );
+  }
+
+  if (
+    clientMessageIds.some(
+      (id) =>
+        typeof id !== "string" ||
+        !id.trim() ||
+        id.length > 128
+    )
+  ) {
+    throw new Error(
+      "Invalid message identifier"
+    );
+  }
+
+  const ids = [
+    ...new Set(
+      clientMessageIds.map(
+        (id) => id.trim()
+      )
+    ),
+  ];
+
+  return transaction(async (session) => {
+    const messages = await Message.find({
+      clientMessageId: {
+        $in: ids,
+      },
+
+      $or: [
+        {
+          senderId: userId,
+          receiverId: otherUserId,
+        },
+        {
+          senderId: otherUserId,
+          receiverId: userId,
+        },
+      ],
+    }).session(session);
+
+    if (messages.length !== ids.length) {
+      throw new Error(
+        "Selected messages are unavailable"
+      );
+    }
+
+    if (mode === "everyone") {
+      const containsReceivedMessage =
+        messages.some(
+          (message) =>
+            String(message.senderId) !==
+            String(userId)
+        );
+
+      if (containsReceivedMessage) {
+        throw new Error(
+          "You can only delete your own messages for everyone"
+        );
+      }
+    }
+
+    const results = [];
+
+    for (const message of messages) {
+      let changed = false;
+
+      if (mode === "me") {
+        const alreadyDeleted = (
+          message.deletedFor || []
+        ).some(
+          (id) =>
+            String(id) === String(userId)
+        );
+
+        if (!alreadyDeleted) {
+          message.deletedFor =
+            message.deletedFor || [];
+
+          message.deletedFor.push(userId);
+
+          changed = true;
+        }
+
+      } else {
+        if (
+          message.deletedForEveryone !== true
+        ) {
+          message.deletedForEveryone = true;
+
+          message.deletedAt = new Date();
+
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        message.syncSequence =
+          await nextSequence(
+            message.senderId,
+            message.receiverId,
+            session
+          );
+
+        await message.save({
+          session,
+        });
+      }
+
+      results.push(
+        formatMessage(message)
+      );
+    }
+
+    return results;
+  });
+};
+
+
 module.exports = {
   saveMessage,
   getChatHistory,
@@ -919,4 +1096,5 @@ module.exports = {
   markMessageRead,
   markConversationRead,
   formatMessage,
+  deleteMessages,
 };

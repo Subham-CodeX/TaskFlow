@@ -1,11 +1,11 @@
 const express = require("express");
 
-const router =
-  express.Router();
+const router = express.Router();
 
 const {
   getMessages,
   createMessage,
+  deleteSelectedMessages,
 } = require(
   "../controllers/messageController"
 );
@@ -18,17 +18,19 @@ const {
 
 router.use(protect);
 
-
 router.get(
   "/:userId",
   getMessages
 );
-
 
 router.post(
   "/:userId",
   createMessage
 );
 
-module.exports =
-  router;
+router.post(
+  "/:userId/delete",
+  deleteSelectedMessages
+);
+
+module.exports = router;

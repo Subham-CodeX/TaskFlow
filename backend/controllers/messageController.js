@@ -5,6 +5,7 @@ const {
   getMessagesAfter,
   getSequenceChanges,
   saveMessage,
+  deleteMessages,
 } = require("../services/messageService");
 
 const Connection =
@@ -290,6 +291,168 @@ exports.createMessage = async (
       message:
         error.message ||
         "Failed to send message",
+    });
+  }
+};
+
+exports.deleteSelectedMessages = async (
+  req,
+  res
+) => {
+  try {
+    const userId = String(req.user.id);
+
+    const otherUserId =
+      req.params.userId;
+
+    const {
+      clientMessageIds,
+      mode,
+    } = req.body || {};
+
+    if (
+      !isValidObjectId(otherUserId) ||
+      userId === String(otherUserId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid conversation",
+      });
+    }
+
+    const messages =
+      await deleteMessages({
+        userId,
+        otherUserId,
+        clientMessageIds,
+        mode,
+      });
+
+    const io = req.app.get("chatIo");
+
+    if (io) {
+      const event = {
+        mode,
+
+        deletedBy: userId,
+
+        messages: messages.map(
+          (message) => ({
+            messageId:
+              message.messageId,
+
+            clientMessageId:
+              message.clientMessageId,
+
+            senderId:
+              message.senderId,
+
+            receiverId:
+              message.receiverId,
+
+            deletedFor:
+              message.deletedFor,
+
+            deletedForEveryone:
+              message.deletedForEveryone,
+
+            deletedAt:
+              message.deletedAt,
+
+            syncSequence:
+              message.syncSequence,
+
+            updatedAt:
+              message.updatedAt,
+          })
+        ),
+      };
+
+
+      io.to(`user:${userId}`).emit(
+        "messages_deleted",
+        event
+      );
+
+      if (mode === "everyone") {
+        io.to(
+          `user:${otherUserId}`
+        ).emit(
+          "messages_deleted",
+          event
+        );
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+
+      mode,
+
+      deletedCount: messages.length,
+
+      messages: messages.map(
+        (message) => ({
+          messageId: message.messageId,
+
+          clientMessageId:
+            message.clientMessageId,
+
+          senderId: message.senderId,
+          receiverId: message.receiverId,
+          deletedFor: message.deletedFor,
+          deletedForEveryone:
+            message.deletedForEveryone,
+
+          deletedAt: message.deletedAt,
+
+          syncSequence:
+            message.syncSequence,
+
+          updatedAt:
+            message.updatedAt,
+        })
+      ),
+    });
+
+  } catch (error) {
+    const message = String(
+      error?.message ||
+      "Message deletion failed"
+    );
+
+    let status = 500;
+
+    if (
+      message.includes("Invalid")
+    ) {
+      status = 400;
+
+    } else if (
+      message.includes("only delete")
+    ) {
+      status = 403;
+
+    } else if (
+      message.includes("unavailable")
+    ) {
+      status = 404;
+    }
+
+    if (status === 500) {
+      console.error(
+        "[Chat] Message deletion failed",
+        error?.name || "Error"
+      );
+    }
+
+    return res.status(status).json({
+      success: false,
+
+      message:
+        status === 500
+          ? "Message deletion failed"
+          : message,
     });
   }
 };

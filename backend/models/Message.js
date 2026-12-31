@@ -83,6 +83,27 @@ const messageSchema = new mongoose.Schema(
 
       default: null,
     },
+    
+    deletedFor: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+      ],
+
+      default: [],
+    },
+
+    deletedForEveryone: {
+      type: Boolean,
+      default: false,
+    },
+
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
 
 
     status: {
