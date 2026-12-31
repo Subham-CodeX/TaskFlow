@@ -104,3 +104,77 @@ export const getSequenceChanges = async (userId, afterSequence, limit = 200) => 
   if (data?.sequenceSync !== true || !Array.isArray(data.messages) || !Number.isSafeInteger(data.nextCursor) || data.nextCursor < afterSequence) throw new Error("Invalid sequence response; deploy Stage 4 backend first");
   return data;
 };
+
+export const deleteMessagesApi = async (
+  userId,
+  clientMessageIds,
+  mode
+) => {
+  if (
+    !userId ||
+
+    !Array.isArray(clientMessageIds) ||
+
+    clientMessageIds.length === 0 ||
+
+    clientMessageIds.length > 100 ||
+
+    !["me", "everyone"].includes(mode)
+  ) {
+    throw new Error(
+      "Invalid message deletion request"
+    );
+  }
+
+  const ids = [
+    ...new Set(clientMessageIds)
+  ];
+
+  const response = await api.post(
+    `/messages/${userId}/delete`,
+
+    {
+      clientMessageIds: ids,
+
+      mode,
+    }
+  );
+
+  const data = response.data;
+
+  if (
+    data?.success !== true ||
+
+    data.mode !== mode ||
+
+    data.deletedCount !== ids.length ||
+
+    !Array.isArray(data.messages) ||
+
+    data.messages.length !== ids.length
+  ) {
+    throw new Error(
+      "Invalid deletion response"
+    );
+  }
+
+  const returnedIds = new Set(
+    data.messages.map(
+      (message) =>
+        message.clientMessageId
+    )
+  );
+
+  if (
+    ids.some(
+      (id) => !returnedIds.has(id)
+    )
+  ) {
+    throw new Error(
+      "Deletion response mismatch"
+    );
+  }
+
+  return data;
+};
+

@@ -379,6 +379,38 @@ export const syncConversation = ({
   return run;
 };
 
+const getSendableMessage = async (
+  ownerId,
+  clientMessageId
+) => {
+  const latest =
+    await ChatStorage.findByClientMessageId(
+      ownerId,
+      clientMessageId
+    );
+
+  if (!latest) {
+    return null;
+  }
+
+  if (
+    latest.deletedForEveryone ||
+
+    latest.status === "cancelled"
+  ) {
+    return null;
+  }
+
+  if (
+    !["pending", "failed"].includes(
+      latest.status
+    )
+  ) {
+    return null;
+  }
+
+  return latest;
+};
 
 const sendPendingMessage = async (
   ownerId,
@@ -386,8 +418,11 @@ const sendPendingMessage = async (
   sessionToken
 ) => {
   try {
+    assertSyncSession(
+      sessionToken,
+      ownerId
+    );
 
-    assertSyncSession(sessionToken, ownerId);
     const currentSession =
       getCachedSession();
 
@@ -398,42 +433,99 @@ const sendPendingMessage = async (
       String(localMessage.senderId) !==
         String(ownerId)
     ) {
-
       return null;
-
     }
 
+    const latestMessage =
+      await getSendableMessage(
+        ownerId,
+        localMessage.clientMessageId
+      );
 
-if (
-  localMessage.replyTo &&
-  !localMessage.replyTo.messageId &&
-  localMessage.replyTo.clientMessageId
-) {
-  const originalMessage =
-    await ChatStorage.findByClientMessageId(
-      ownerId,
-      localMessage.replyTo.clientMessageId
+    assertSyncSession(
+      sessionToken,
+      ownerId
     );
 
-  assertSyncSession(sessionToken, ownerId);
+    if (
+      !latestMessage ||
 
-  if (!originalMessage?.messageId) {
-    // Keep the reply pending.
-    // Retry during the next recovery cycle.
-    return null;
-  }
+      String(latestMessage.senderId) !==
+        String(ownerId)
+    ) {
+      console.info(
+        "[ChatSync] Pending send skipped"
+      );
 
-  localMessage = {
-    ...localMessage,
+      return null;
+    }
 
-    replyTo: {
-      ...localMessage.replyTo,
+    localMessage = latestMessage;
 
-      messageId:
-        originalMessage.messageId,
-    },
-  };
-}
+    if (
+      localMessage.replyTo &&
+
+      !localMessage.replyTo.messageId &&
+
+      localMessage.replyTo.clientMessageId
+    ) {
+      const originalMessage =
+        await ChatStorage.findByClientMessageId(
+          ownerId,
+          localMessage.replyTo.clientMessageId
+        );
+
+      assertSyncSession(
+        sessionToken,
+        ownerId
+      );
+
+      if (!originalMessage?.messageId) {
+
+        return null;
+      }
+
+      localMessage = {
+        ...localMessage,
+
+        replyTo: {
+          ...localMessage.replyTo,
+
+          messageId:
+            originalMessage.messageId,
+        },
+      };
+    }
+
+    const currentMessage =
+      await getSendableMessage(
+        ownerId,
+        localMessage.clientMessageId
+      );
+
+    assertSyncSession(
+      sessionToken,
+      ownerId
+    );
+
+    if (
+      !currentMessage ||
+
+      String(currentMessage.senderId) !==
+        String(ownerId)
+    ) {
+      console.info(
+        "[ChatSync] Deleted or completed message skipped"
+      );
+
+      return null;
+    }
+
+    localMessage = {
+      ...currentMessage,
+
+      replyTo: localMessage.replyTo,
+    };
 
     console.log(
       "📤 Syncing pending message:",
@@ -448,16 +540,16 @@ if (
 
           clientMessageId:
             localMessage.clientMessageId,
-          
+
           replyTo:
             localMessage.replyTo || null,
         }
       );
 
-    // Prevent processing a response belonging
-    // to a previous authentication session.
-
-    assertSyncSession(sessionToken, ownerId);
+    assertSyncSession(
+      sessionToken,
+      ownerId
+    );
 
     if (!serverMessage) {
       throw new Error(
@@ -465,15 +557,18 @@ if (
       );
     }
 
+    const savedMessage =
+      await ChatStorage.updateMessage(
+        ownerId,
+        serverMessage
+      );
 
-    await ChatStorage.updateMessage(
-      ownerId,
-      serverMessage
+    assertSyncSession(
+      sessionToken,
+      ownerId
     );
 
-    assertSyncSession(sessionToken, ownerId);
-
-    return serverMessage;
+    return savedMessage;
 
   } catch (error) {
     const currentSession =
@@ -481,7 +576,9 @@ if (
 
     if (
       !sessionToken ||
+
       getAuthToken() !== sessionToken ||
+
       String(currentSession?.userId) !==
         String(ownerId)
     ) {
@@ -497,12 +594,16 @@ if (
 
     const temporaryFailure =
       !status ||
+
       status === 408 ||
+
       status === 429 ||
+
       status >= 500;
 
     if (
       temporaryFailure ||
+
       status === 401
     ) {
       console.warn(
@@ -515,18 +616,48 @@ if (
     console.warn(
       "[ChatSync] Pending message rejected",
       {
-        status: error?.response?.status ?? null,
-        code: error?.code ?? null,
+        status:
+          error?.response?.status ?? null,
+
+        code:
+          error?.code ?? null,
       }
     );
 
-    await ChatStorage.updateMessage(
-      ownerId,
-      {
-        ...localMessage,
-        status: "failed",
-      }
+    const latest =
+      await ChatStorage.findByClientMessageId(
+        ownerId,
+        localMessage.clientMessageId
+      );
+
+    assertSyncSession(
+      sessionToken,
+      ownerId
     );
+
+    if (
+      latest &&
+
+      String(latest.senderId) ===
+        String(ownerId) &&
+
+      !latest.deletedForEveryone &&
+
+      latest.status !== "cancelled" &&
+
+      ["pending", "failed"].includes(
+        latest.status
+      )
+    ) {
+      await ChatStorage.updateMessage(
+        ownerId,
+        {
+          ...latest,
+
+          status: "failed",
+        }
+      );
+    }
 
     return null;
   }

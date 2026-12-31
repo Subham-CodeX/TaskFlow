@@ -145,6 +145,43 @@ const ChatStorage = {
       userId
     ),
 
+
+  deleteLocalMessages: (
+    ownerId,
+    otherUserId,
+    clientMessageIds,
+    mode
+  ) =>
+    storage.deleteLocalMessages(
+      ownerId,
+      otherUserId,
+      clientMessageIds,
+      mode
+    ),
+
+  getPendingDeletions: (
+    ownerId
+  ) =>
+    storage.getPendingDeletions(
+      ownerId
+    ),
+
+  acknowledgeDeletion: (
+    ownerId,
+    deletion
+  ) =>
+    storage.acknowledgeDeletion(
+      ownerId,
+      deletion
+    ),
+
+  getPendingDeletionCount: (
+    ownerId
+  ) =>
+    storage.getPendingDeletionCount(
+      ownerId
+    ),
+
 };
 
 export default ChatStorage;
