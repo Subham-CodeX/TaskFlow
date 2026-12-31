@@ -4,7 +4,7 @@ import {
   useTransform,
   animate,
 } from "framer-motion";
-
+import { useEffect } from "react";
 import {
   FaReply,
 } from "react-icons/fa";
@@ -19,6 +19,12 @@ export default function SwipeableMessage({
   disabled = false,
 }) {
   const x = useMotionValue(0);
+
+  useEffect(() => {
+    if (disabled) {
+      x.set(0);
+    }
+  }, [disabled, x]);
 
   const opacity = useTransform(
     x,

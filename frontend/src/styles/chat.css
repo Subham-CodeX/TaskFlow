@@ -1,23 +1,3 @@
-/* =========================================================
-   TASKFLOW CHAT
-   =========================================================
-
-   DESKTOP
-   → Sidebar
-   → Large connected-user content panel
-   → Compact horizontal user cards
-   → WhatsApp-style real chat
-
-   ANDROID
-   → Compact header
-   → Icon tab navigation
-   → Compact user cards
-   → Mobile real chat
-
-   Theme:
-   TaskFlow Purple
-========================================================= */
-
 .chat-page,
 .chat-page *,
 .chat-page *::before,
@@ -27,7 +7,6 @@
     border-box;
 
 }
-
 
 .chat-page {
 
@@ -62,7 +41,6 @@
 
 }
 
-
 .chat-page-header h1 {
 
   display:
@@ -90,7 +68,6 @@
     1.2;
 
 }
-
 
 .chat-page-header h1 svg {
 
@@ -1205,10 +1182,6 @@
 }
 
 
-/* =========================================================
-   EMPTY STATE
-========================================================= */
-
 .chat-empty-state {
 
   min-height:
@@ -1267,10 +1240,6 @@
 }
 
 
-/* =========================================================
-   EMPTY ICON
-========================================================= */
-
 .chat-empty-icon {
 
   width:
@@ -1306,11 +1275,6 @@
     20px;
 
 }
-
-
-/* =========================================================
-   LOADING
-========================================================= */
 
 .chat-loading-dot {
 
@@ -1380,12 +1344,6 @@
 }
 
 
-/* =========================================================
-   =========================================================
-   REAL CHAT WINDOW
-   =========================================================
-========================================================= */
-
 .real-chat-window {
 
   position:
@@ -1436,11 +1394,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT WINDOW HEADER
-========================================================= */
-
 .chat-window-header {
 
   position:
@@ -1489,11 +1442,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT HEADER LEFT
-========================================================= */
-
 .chat-header-left {
 
   min-width:
@@ -1509,11 +1457,6 @@
     14px;
 
 }
-
-
-/* =========================================================
-   BACK BUTTON
-========================================================= */
 
 .chat-back-button {
 
@@ -1590,7 +1533,6 @@
 
 }
 
-
 .chat-back-button:active {
 
   transform:
@@ -1599,11 +1541,6 @@
     );
 
 }
-
-
-/* =========================================================
-   CHAT USER AVATAR WRAPPER
-========================================================= */
 
 .chat-user-avatar-wrapper {
 
@@ -1635,10 +1572,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT USER AVATAR
-========================================================= */
 
 .real-chat-window
 .chat-user-avatar {
@@ -1675,11 +1608,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT AVATAR PLACEHOLDER
-========================================================= */
-
 .real-chat-window
 .chat-user-avatar-placeholder {
 
@@ -1709,11 +1637,6 @@
     800;
 
 }
-
-
-/* =========================================================
-   CHAT USER INFO
-========================================================= */
 
 .real-chat-window
 .chat-user-info {
@@ -1805,11 +1728,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT MESSAGES
-========================================================= */
-
 .real-chat-window
 .chat-messages {
 
@@ -1880,11 +1798,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT SCROLLBAR
-========================================================= */
-
 .real-chat-window
 .chat-messages::-webkit-scrollbar {
 
@@ -1893,7 +1806,6 @@
 
 }
 
-
 .real-chat-window
 .chat-messages::-webkit-scrollbar-track {
 
@@ -1901,7 +1813,6 @@
     transparent;
 
 }
-
 
 .real-chat-window
 .chat-messages::-webkit-scrollbar-thumb {
@@ -1918,11 +1829,6 @@
     999px;
 
 }
-
-
-/* =========================================================
-   MESSAGE ROW
-========================================================= */
 
 .chat-message-row {
 
@@ -1958,10 +1864,6 @@
 
 }
 
-
-/* =========================================================
-   MESSAGE BUBBLE
-========================================================= */
 
 .chat-message-bubble {
 
@@ -2045,10 +1947,6 @@
 }
 
 
-/* =========================================================
-   MESSAGE TEXT
-========================================================= */
-
 .chat-message-text {
 
   margin:
@@ -2068,10 +1966,6 @@
 
 }
 
-
-/* =========================================================
-   MESSAGE META
-========================================================= */
 
 .chat-message-meta {
 
@@ -2130,10 +2024,6 @@
 
 }
 
-
-/* =========================================================
-   CHAT SCROLL ANCHOR
-========================================================= */
 
 .chat-scroll-anchor {
 
@@ -3950,7 +3840,6 @@
 
 }
 
-
 @media (min-width: 1400px) {
 
   .chat-page {
@@ -3962,7 +3851,6 @@
       45px;
 
   }
-
 
   .chat-layout {
 
@@ -3979,7 +3867,6 @@
   }
 
 }
-
 
 @media (min-width: 1800px) {
 
@@ -4399,4 +4286,258 @@
 .cached-avatar-image > svg {
   width: 150px;
   height: 150px;
+}
+
+.selectable-message {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border-radius: 12px;
+  transition: background 0.18s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.selectable-message-content {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.selectable-message.selection-mode {
+  cursor: pointer;
+}
+
+.selectable-message.message-selected {
+  background: rgba(139, 92, 246, 0.15);
+}
+
+.message-selected .chat-message-bubble {
+  outline: 1px solid rgba(139, 92, 246, 0.65);
+}
+
+.message-selection-indicator {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: 0 8px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid #9ca3af;
+  border-radius: 50%;
+  background: transparent;
+  color: #8b5cf6;
+  cursor: pointer;
+}
+
+.message-selection-indicator.selected {
+  border-color: transparent;
+}
+
+.chat-selection-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 16px;
+  flex-shrink: 0;
+  background: #f5f3ff;
+  border-bottom: 1px solid rgba(139, 92, 246, 0.18);
+  color: #4c1d95;
+}
+
+.chat-selection-count {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.chat-selection-count strong {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.chat-selection-action {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 19px;
+  cursor: pointer;
+}
+
+.chat-selection-action:active {
+  background: rgba(139, 92, 246, 0.15);
+}
+
+.chat-selection-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.message-delete-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.message-delete-dialog {
+  width: 100%;
+  max-width: 360px;
+  padding: 24px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1f2937;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.22);
+}
+
+.message-delete-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.message-delete-dialog p {
+  margin: 0 0 16px;
+  color: #6b7280;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.message-delete-hint {
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.08);
+  color: #6d28d9;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-delete-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.message-delete-actions button {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #7c3aed;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.message-delete-actions button:active {
+  background: rgba(139, 92, 246, 0.12);
+}
+
+.message-delete-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.message-delete-actions .message-delete-cancel {
+  text-align: right;
+  color: #6b7280;
+}
+
+.message-delete-error {
+  padding: 10px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.08);
+  font-size: 13px;
+}
+
+.deleted-message-bubble {
+  opacity: 0.8;
+}
+
+.deleted-message-content {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 22px;
+  font-size: 13px;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.deleted-message-content svg {
+  flex-shrink: 0;
+}
+
+.deleted-message-content span {
+  overflow-wrap: anywhere;
+}
+
+.dark .chat-selection-header {
+  background: #241b35;
+  color: #ddd6fe;
+  border-bottom-color: rgba(139, 92, 246, 0.22);
+}
+
+.dark .message-delete-dialog {
+  background: #24212d;
+  color: #f3f4f6;
+}
+
+.dark .message-delete-dialog p {
+  color: #a1a1aa;
+}
+
+.dark .message-delete-actions button {
+  color: #c4b5fd;
+}
+
+.dark .message-delete-actions .message-delete-cancel {
+  color: #a1a1aa;
+}
+
+.dark .message-delete-hint {
+  color: #c4b5fd;
+}
+
+.dark .message-delete-error {
+  color: #fca5a5;
+}
+
+.dark .selectable-message.message-selected {
+  background: rgba(139, 92, 246, 0.18);
+}
+
+@media (max-width: 480px) {
+  .message-delete-overlay {
+    padding: 20px;
+  }
+
+  .message-delete-dialog {
+    padding: 20px;
+  }
+
+  .chat-selection-header {
+    min-height: 58px;
+    padding: 8px 12px;
+  }
 }

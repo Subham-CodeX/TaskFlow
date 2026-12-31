@@ -375,6 +375,13 @@ function ChatPageContent({
 
         <ChatWindow
 
+          key={`${
+            user?._id || user?.id
+          }:${
+            effectiveChatUser?._id ||
+            effectiveChatUser?.id
+          }`}
+          
           user={user}
 
           selectedUser={

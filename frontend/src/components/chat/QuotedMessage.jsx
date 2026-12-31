@@ -1,20 +1,30 @@
-
 export default function QuotedMessage({
   replyTo,
   onClick,
+  
+  disabled = false,
 }) {
   if (!replyTo) {
     return null;
   }
 
+  const deleted =
+    replyTo.deletedForEveryone === true;
+
   return (
     <button
       type="button"
+
+      disabled={disabled || deleted}
+
       onClick={(event) => {
         event.stopPropagation();
 
-        onClick?.(replyTo);
+        if (!disabled && !deleted) {
+          onClick?.(replyTo);
+        }
       }}
+
       className="
         block w-full
         text-left
@@ -38,15 +48,18 @@ export default function QuotedMessage({
       </p>
 
       <p
-        className="
+        className={`
           text-xs opacity-80
           line-clamp-2
           break-words
-        "
+          ${deleted ? "italic" : ""}
+        `}
       >
-        {replyTo.text || "Original message"}
+        {deleted
+          ? "This message was deleted"
+          : replyTo.text ||
+            "Original message"}
       </p>
-
     </button>
   );
 }
